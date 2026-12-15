@@ -50,6 +50,11 @@ class TaskId:
         return self.value
 
 
+# Dono das tarefas de exemplo (infrastructure/demo_tasks.json), que o
+# visitante vê no histórico junto com as próprias.
+DEMO_OWNER_ID = "demo"
+
+
 @dataclass(slots=True)
 class SummarizationTask:
     id: str

@@ -8,6 +8,8 @@ from typing import Any
 from flask import current_app, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
 
+from domain.entities import DEMO_OWNER_ID
+
 
 def get_container():
     return current_app.extensions["container"]
@@ -63,8 +65,6 @@ def is_admin_request() -> bool:
 # papel "guest"; nunca passa por is_admin_request (não existe no banco).
 GUEST_ROLE = "guest"
 GUEST_ID_PREFIX = "guest-"
-# Dono das tarefas de exemplo mostradas a visitantes.
-DEMO_OWNER_ID = "demo"
 
 
 def get_request_identity() -> tuple[str | None, str | None]:

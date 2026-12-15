@@ -20,7 +20,7 @@ from application.queries import (
     GetTaskStatusQuery,
     ListTaskHistoryQuery,
 )
-from domain.entities import SummarizationTask
+from domain.entities import DEMO_OWNER_ID, SummarizationTask
 from domain.events import TaskCompleted, TaskFailed, TaskSubmitted
 from domain.repositories import SettingsRepository, TaskRepository
 
@@ -72,8 +72,16 @@ def reap_stale_tasks(
     return reaped
 
 
+# Campos internos que não vão para o cliente: o id do dono, a chave de
+# idempotência (hash) e os caminhos de disco dos arquivos gerados.
+_PRIVATE_TASK_FIELDS = ("owner_id", "idempotency_key", "files_created")
+
+
 def serialize_task(task: SummarizationTask) -> dict:
     data = asdict(task)
+    for name in _PRIVATE_TASK_FIELDS:
+        data.pop(name, None)
+    data["is_example"] = task.owner_id == DEMO_OWNER_ID
     data["status"] = task.status.value
     data["created_at"] = task.created_at.isoformat()
     data["finished_at"] = task.finished_at.isoformat() if task.finished_at else None
@@ -83,7 +91,6 @@ def serialize_task(task: SummarizationTask) -> dict:
             "statistics": task.statistics or {},
             "method_used": task.method_used or "",
             "execution_time": task.execution_time or 0,
-            "files_created": task.files_created or {},
         }
     return data
 

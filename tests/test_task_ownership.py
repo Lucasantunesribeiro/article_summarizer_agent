@@ -7,11 +7,16 @@ vê as próprias mais os exemplos de demonstração.
 
 from __future__ import annotations
 
+import json
 from uuid import uuid4
 
 import pytest
 
 from domain.entities import SummarizationTask, TaskStatus
+from infrastructure.demo_seed import DEMO_TASKS_FILE, demo_task_id, seed_demo_tasks
+
+# Exemplos que o app carrega ao subir (infrastructure/demo_tasks.json).
+DEMO_URLS = {item["url"] for item in json.loads(DEMO_TASKS_FILE.read_text(encoding="utf-8"))}
 
 
 def _add_done_task(container, owner_id: str | None, url: str) -> str:
@@ -55,12 +60,16 @@ class TestHistoryScope:
         assert stats["done"] == 1
 
     def test_admin_sees_every_task(self, client, seeded, admin_headers):
-        assert _history_urls(client, admin_headers) == {
-            "https://example.com/do-viewer",
-            "https://example.com/de-outro",
-            "https://example.com/anonima",
-            "https://example.com/exemplo",
-        }
+        assert (
+            _history_urls(client, admin_headers)
+            == {
+                "https://example.com/do-viewer",
+                "https://example.com/de-outro",
+                "https://example.com/anonima",
+                "https://example.com/exemplo",
+            }
+            | DEMO_URLS
+        )
 
 
 class TestGuestSession:
@@ -79,10 +88,14 @@ class TestGuestSession:
     def test_guest_sees_own_tasks_and_examples(self, client, seeded):
         guest_id = client.post("/api/auth/guest").get_json()["user"]["id"]
         _add_done_task(seeded, guest_id, "https://example.com/do-visitante")
-        assert _history_urls(client) == {
-            "https://example.com/do-visitante",
-            "https://example.com/exemplo",
-        }
+        assert (
+            _history_urls(client)
+            == {
+                "https://example.com/do-visitante",
+                "https://example.com/exemplo",
+            }
+            | DEMO_URLS
+        )
 
     def test_guest_has_no_admin_access(self, client):
         client.post("/api/auth/guest")
@@ -126,3 +139,32 @@ class TestSubmitRecordsOwner:
             headers={**admin_headers, **key},
         ).get_json()["task_id"]
         assert first != second
+
+
+class TestDemoTasks:
+    def test_examples_are_loaded_once(self, container):
+        assert len(DEMO_URLS) >= 3
+        for url in DEMO_URLS:
+            task = container.task_repository.get(demo_task_id(url))
+            assert task is not None and task.status == TaskStatus.DONE and task.summary
+        # O app já carregou ao subir: carregar de novo não duplica.
+        assert seed_demo_tasks(container.task_repository) == 0
+
+    def test_guest_history_marks_examples(self, client, container):
+        client.post("/api/auth/guest")
+        tasks = client.get("/api/historico").get_json()["tasks"]
+        examples = {t["url"] for t in tasks if t["is_example"]}
+        assert examples == DEMO_URLS
+
+    def test_task_payload_hides_internal_fields(self, client, container):
+        task_id = demo_task_id(next(iter(DEMO_URLS)))
+        task = client.get(f"/api/tarefa/{task_id}").get_json()["task"]
+        for private in ("owner_id", "idempotency_key", "files_created"):
+            assert private not in task
+            assert private not in task.get("result", {})
+
+    def test_example_can_be_downloaded(self, client):
+        task_id = demo_task_id("https://en.wikipedia.org/wiki/Python_(programming_language)")
+        body = client.get(f"/api/download/{task_id}/md").get_data(as_text=True)
+        assert body.startswith("# Python (programming language)")
+        assert "Python is a high-level" in body

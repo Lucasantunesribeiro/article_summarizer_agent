@@ -19,12 +19,13 @@ export interface Task {
   finished_at: string | null
   summary: string | null
   error: string | null
+  /** Resumo de exemplo carregado pelo servidor, mostrado ao visitante. */
+  is_example?: boolean
   result?: {
     summary: string
     method_used: string
     execution_time: number
     statistics: Record<string, unknown>
-    files_created: Record<string, string>
   }
 }
 

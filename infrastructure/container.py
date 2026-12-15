@@ -36,6 +36,7 @@ from config import config
 from domain.entities import AuditLogEntry
 from domain.events import TaskCompleted, TaskFailed, TaskSubmitted
 from infrastructure.auth import AdminBootstrapper, PasswordService
+from infrastructure.demo_seed import seed_demo_tasks
 from infrastructure.pipeline import LazyPipelineRunner
 from infrastructure.repositories import (
     SqlAlchemyAuditLogRepository,
@@ -237,6 +238,7 @@ def build_runtime_container() -> RuntimeContainer:
 
     bootstrapper = AdminBootstrapper(user_repository, password_service)
     bootstrapper.ensure_admin(config.auth.seed_admin_username, config.auth.seed_admin_password)
+    seed_demo_tasks(task_repository)
 
     if not settings_repository.get_all():
         settings_repository.set_many(_build_default_settings())

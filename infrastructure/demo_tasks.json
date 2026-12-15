@@ -1,0 +1,59 @@
+[
+  {
+    "url": "https://pt.wikipedia.org/wiki/Fotoss%C3%ADntese",
+    "length": "medium",
+    "summary": "Fotossíntese é o processo pelo qual plantas, algas e algumas bactérias captam parte da energia da luz e a guardam em substâncias orgânicas. Outras bactérias aproveitam a luz sem liberar oxigênio porque retiram elétrons de substâncias diferentes da água, em uma forma chamada fotossíntese anoxigênica. A luz eleva elétrons a um estado excitado, e reações de oxirredução convertem parte dessa energia luminosa em energia química. Cianobactérias, bactérias verdes, bactérias púrpuras e heliobactérias utilizam luz como fonte de energia, enquanto as haloarqueias pertencem a outro domínio e a aproveitam por um mecanismo diferente. As proteínas que captam luz e transportam elétrons ficam na membrana dos tilacoides, onde a célula consegue manter diferenças de concentração entre o lúmen e o estroma.",
+    "method_used": "extractive",
+    "execution_time": 2.34,
+    "statistics": {
+      "words_original": 14006,
+      "words_summary": 119,
+      "compression_ratio": 0.008496358703412824,
+      "sentences_selected": 5,
+      "method_used": "extractive",
+      "requested_method": "extractive",
+      "provider": "local",
+      "model_used": "extractive-tfidf",
+      "title": "Fotossíntese",
+      "language": "pt"
+    }
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/Python_(programming_language)",
+    "length": "medium",
+    "summary": "Python is a high-level, general-purpose programming language that emphasizes code readability, simplicity, and ease-of-writing with the use of significant indentation, an extensive (\"batteries-included\") standard library, and garbage collection. Guido van Rossum began working on Python in the late 1980s as a successor to the ABC programming language. As of December 2026, the Python Software Foundation supports Python 3.15.3, 3.14.11; 3.13.18, 3.12.16 and 3.11.18 that all were \"expedited security releases\" in October 2026, following the project's annual release cycle and five-year support policy. Python 2.0 was released on 16 October 2000, featuring many new features such as list comprehensions, cycle-detecting garbage collection, reference counting, and Unicode support. Python 3.0 was released on 3 December 2008, and was a major revision and not completely backward-compatible with earlier versions, with some new semantics and changed syntax.",
+    "method_used": "extractive",
+    "execution_time": 1.63,
+    "statistics": {
+      "words_original": 6405,
+      "words_summary": 133,
+      "compression_ratio": 0.020765027322404372,
+      "sentences_selected": 5,
+      "method_used": "extractive",
+      "requested_method": "extractive",
+      "provider": "local",
+      "model_used": "extractive-tfidf",
+      "title": "Python (programming language)",
+      "language": "en"
+    }
+  },
+  {
+    "url": "https://pt.wikipedia.org/wiki/Intelig%C3%AAncia_artificial",
+    "length": "medium",
+    "summary": "Inteligência artificial (IA) é a capacidade de sistemas computacionais de realizar tarefas normalmente associadas à inteligência humana, como aprender, raciocinar, resolver problemas, perceber o mundo e tomar decisões. A pesquisa em IA investiga como uma máquina pode aprender, raciocinar, representar conhecimentos, planejar ações, processar a linguagem humana, interpretar sinais do ambiente e resolver problemas de robótica. A Organização Internacional de Normalização descreve um sistema de IA como um sistema concebido por engenharia que gera resultados, como conteúdo, previsões, recomendações ou decisões, para determinado conjunto de objetivos definidos por seres humanos, observando que sistemas de IA são projetados para operar com diferentes níveis de automação (ISO/IEC 22989:2022). O Regulamento de Inteligência Artificial da União Europeia define um sistema de IA como um sistema baseado em máquina, projetado para operar com diferentes níveis de autonomia e que pode apresentar adaptabilidade após sua implantação, que, para objetivos explícitos ou implícitos, infere, a partir das entradas que recebe, como gerar resultados, como previsões, conteúdo, recomendações ou decisões capazes de influenciar ambientes físicos ou virtuais. Nos Estados Unidos, as orientações não vinculantes da estrutura de gestão de riscos de IA do Instituto Nacional de Padrões e Tecnologia (NIST) apresentam uma definição adaptada da recomendação de 2019 da OCDE e da ISO/IEC 22989:2022: um sistema concebido por engenharia ou baseado em máquina que pode, para determinado conjunto de objetivos, gerar resultados, como previsões, recomendações ou decisões, que influenciam ambientes reais ou virtuais.",
+    "method_used": "extractive",
+    "execution_time": 6.57,
+    "statistics": {
+      "words_original": 40290,
+      "words_summary": 236,
+      "compression_ratio": 0.005857532886572351,
+      "sentences_selected": 5,
+      "method_used": "extractive",
+      "requested_method": "extractive",
+      "provider": "local",
+      "model_used": "extractive-tfidf",
+      "title": "Inteligência artificial",
+      "language": "pt"
+    }
+  }
+]

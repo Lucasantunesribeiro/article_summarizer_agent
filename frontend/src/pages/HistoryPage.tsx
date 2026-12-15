@@ -138,12 +138,19 @@ function TaskRow({ task }: { task: Task }) {
       </td>
       {/* URL */}
       <td className="px-4 py-3.5 max-w-xs">
-        <p
-          className="text-sm text-slate-700 dark:text-slate-300 truncate"
-          title={task.url}
-        >
-          {task.url}
-        </p>
+        <div className="flex items-center gap-2 min-w-0">
+          {task.is_example && (
+            <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+              Exemplo
+            </span>
+          )}
+          <p
+            className="text-sm text-slate-700 dark:text-slate-300 truncate"
+            title={task.url}
+          >
+            {task.url}
+          </p>
+        </div>
       </td>
       {/* Status */}
       <td className="px-4 py-3.5">
