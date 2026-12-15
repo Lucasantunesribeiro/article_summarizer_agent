@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { looksLikeSleepingServer, reportServerUnavailable } from './serverStatus'
 
 export const apiClient = axios.create({
   withCredentials: true,
@@ -19,4 +20,16 @@ apiClient.interceptors.request.use((config) => {
     }
   }
   return config
+})
+
+// Servidor dormindo (cold start do Render) ou reiniciando: mostra o aviso
+// "acordando o servidor" e deixa o erro seguir para quem chamou.
+apiClient.interceptors.response.use(undefined, (error) => {
+  if (axios.isAxiosError(error) && error.code !== 'ERR_CANCELED') {
+    const contentType = error.response?.headers?.['content-type'] as string | undefined
+    if (looksLikeSleepingServer(error.response?.status, contentType)) {
+      reportServerUnavailable()
+    }
+  }
+  return Promise.reject(error)
 })

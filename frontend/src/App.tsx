@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import Layout from './components/Layout'
+import ServerWakeBanner from './components/ServerWakeBanner'
 import HomePage from './pages/HomePage'
 import HistoryPage from './pages/HistoryPage'
 import SettingsPage from './pages/SettingsPage'
@@ -26,6 +27,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <ServerWakeBanner />
       <Routes>
         {/* Standalone pages — no nav/footer wrapper */}
         <Route path="/login" element={<LoginPage />} />
