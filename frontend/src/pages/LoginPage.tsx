@@ -1,6 +1,6 @@
 import { useState, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { login } from '../api/auth'
+import { login, loginAsGuest } from '../api/auth'
 import { useRefreshAuth } from '../hooks/useAuth'
 
 export default function LoginPage() {
@@ -11,6 +11,20 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
   const refreshAuth = useRefreshAuth()
+
+  const handleGuest = async () => {
+    setError(null)
+    setLoading(true)
+    try {
+      await loginAsGuest()
+      await refreshAuth()
+      navigate('/')
+    } catch {
+      setError('Não foi possível entrar como visitante. Tente de novo em instantes.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -164,6 +178,24 @@ export default function LoginPage() {
                 )}
               </button>
             </form>
+
+            {/* Visitante: experimenta sem cadastro */}
+            <div className="mt-6 flex items-center gap-3" aria-hidden="true">
+              <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+              <span className="text-xs text-slate-500 dark:text-slate-400">ou</span>
+              <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+            </div>
+            <button
+              type="button"
+              onClick={handleGuest}
+              disabled={loading}
+              className="mt-6 w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Entrar como visitante
+            </button>
+            <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">
+              Sem cadastro. A sessão de visitante dura 24 horas.
+            </p>
 
             {/* JWT badge */}
             <div className="mt-6 flex justify-center">

@@ -178,8 +178,9 @@ export default function HistoryPage() {
   const { tasks = [], total_pages = 1, total = 0 } = data ?? {}
 
   const doneCount = stats?.done ?? 0
-  const failedCount = (stats?.failed ?? 0) + (stats?.error ?? 0)
-  const processingCount = (stats?.processing ?? 0) + (stats?.queued ?? 0)
+  // A API já soma failed+error em "failed" e queued+processing em "running".
+  const failedCount = stats?.failed ?? 0
+  const processingCount = stats?.running ?? 0
 
   if (!isAuthenticated) {
     return (

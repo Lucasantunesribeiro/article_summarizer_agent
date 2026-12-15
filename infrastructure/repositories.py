@@ -49,6 +49,7 @@ def _to_task_entity(model: Task) -> SummarizationTask:
         method_used=model.method_used,
         execution_time=model.execution_time,
         idempotency_key=getattr(model, "idempotency_key", None),
+        owner_id=getattr(model, "owner_id", None),
     )
 
 
@@ -86,6 +87,7 @@ class SqlAlchemyTaskRepository(TaskRepository):
                     method_used=task.method_used,
                     execution_time=task.execution_time,
                     idempotency_key=task.idempotency_key,
+                    owner_id=task.owner_id,
                 )
             )
 
@@ -112,10 +114,16 @@ class SqlAlchemyTaskRepository(TaskRepository):
             return _to_task_entity(row) if row else None
 
     def list_recent(
-        self, page: int = 1, per_page: int = 20, statuses: tuple[str, ...] | None = None
+        self,
+        page: int = 1,
+        per_page: int = 20,
+        statuses: tuple[str, ...] | None = None,
+        owner_ids: tuple[str, ...] | None = None,
     ) -> tuple[list[SummarizationTask], int]:
         with session_scope() as session:
             query = session.query(Task)
+            if owner_ids is not None:
+                query = query.filter(Task.owner_id.in_(owner_ids))
             if statuses:
                 query = query.filter(Task.status.in_(statuses))
             total = query.count()
@@ -148,24 +156,20 @@ class SqlAlchemyTaskRepository(TaskRepository):
             )
             return [_to_task_entity(row) for row in rows]
 
-    def get_statistics(self) -> dict[str, int]:
+    def get_statistics(self, owner_ids: tuple[str, ...] | None = None) -> dict[str, int]:
         with session_scope() as session:
-            counts = {
-                "total": session.query(func.count(Task.id)).scalar() or 0,
-                "done": session.query(func.count(Task.id))
-                .filter(Task.status == TaskStatus.DONE.value)
-                .scalar()
-                or 0,
-                "failed": session.query(func.count(Task.id))
-                .filter(Task.status.in_((TaskStatus.FAILED.value, TaskStatus.ERROR.value)))
-                .scalar()
-                or 0,
-                "running": session.query(func.count(Task.id))
-                .filter(Task.status.in_((TaskStatus.QUEUED.value, TaskStatus.PROCESSING.value)))
-                .scalar()
-                or 0,
+            rows = session.query(Task.status, func.count(Task.id))
+            if owner_ids is not None:
+                rows = rows.filter(Task.owner_id.in_(owner_ids))
+            by_status = dict(rows.group_by(Task.status).all())
+            failed = (TaskStatus.FAILED.value, TaskStatus.ERROR.value)
+            running = (TaskStatus.QUEUED.value, TaskStatus.PROCESSING.value)
+            return {
+                "total": sum(by_status.values()),
+                "done": by_status.get(TaskStatus.DONE.value, 0),
+                "failed": sum(by_status.get(s, 0) for s in failed),
+                "running": sum(by_status.get(s, 0) for s in running),
             }
-            return counts
 
 
 class SqlAlchemyUserRepository(UserRepository):

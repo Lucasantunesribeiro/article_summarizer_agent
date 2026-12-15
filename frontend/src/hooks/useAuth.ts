@@ -31,8 +31,15 @@ export function useAuth(): AuthState {
   }
 }
 
-/** Força a releitura da sessão depois de login ou logout. */
+/**
+ * Força a releitura da sessão depois de login, logout ou entrada como
+ * visitante. Descarta antes os dados da sessão anterior (histórico,
+ * estatísticas, configurações) para a nova pessoa não ver o que era da outra.
+ */
 export function useRefreshAuth(): () => Promise<void> {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY })
+  return () => {
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== AUTH_QUERY_KEY[0] })
+    return queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY })
+  }
 }

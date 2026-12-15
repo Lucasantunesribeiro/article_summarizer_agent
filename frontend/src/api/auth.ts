@@ -10,6 +10,11 @@ export async function login(username: string, password: string): Promise<void> {
   await apiClient.post('/api/auth/login', { username, password })
 }
 
+/** Sessão de visitante: sem cadastro, vê os próprios resumos e os exemplos. */
+export async function loginAsGuest(): Promise<void> {
+  await apiClient.post('/api/auth/guest')
+}
+
 export async function logout(): Promise<void> {
   await apiClient.post('/api/auth/logout')
 }

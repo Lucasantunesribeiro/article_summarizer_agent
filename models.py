@@ -38,6 +38,7 @@ class Task(Base):
     idempotency_key: Mapped[str | None] = mapped_column(
         String(64), nullable=True, unique=True, index=True
     )
+    owner_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     audit_logs: Mapped[list[AuditLog]] = relationship(back_populates="task")
 
     def to_dict(self) -> dict:

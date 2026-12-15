@@ -62,6 +62,42 @@ def is_admin_request() -> bool:
     return bool(user and user.can_manage_system())
 
 
+# Visitante: sessão sem conta no banco. A identidade é "guest-<uuid>" e o
+# papel "guest"; nunca passa por is_admin_request (não existe no banco).
+GUEST_ROLE = "guest"
+GUEST_ID_PREFIX = "guest-"
+# Dono das tarefas de exemplo mostradas a visitantes.
+DEMO_OWNER_ID = "demo"
+
+
+def get_request_identity() -> tuple[str | None, str | None]:
+    """(identidade, papel) da sessão, ou (None, None) sem sessão válida.
+
+    Token ausente, expirado ou sem CSRF conta como "sem sessão": o pedido
+    segue anônimo em vez de falhar, porque resumir não exige login.
+    """
+    try:
+        verify_jwt_in_request(optional=True)
+        identity = get_jwt_identity()
+        if not identity:
+            return None, None
+        return str(identity), get_jwt().get("role")
+    except Exception:
+        return None, None
+
+
+def task_owner_scope() -> tuple[str, ...] | None:
+    """Donos cujas tarefas a sessão atual pode listar; None = todos (admin)."""
+    if is_admin_request():
+        return None
+    identity, role = get_request_identity()
+    if identity is None:
+        return ()
+    if role == GUEST_ROLE:
+        return (identity, DEMO_OWNER_ID)
+    return (identity,)
+
+
 def get_claims() -> dict[str, Any]:
     try:
         verify_jwt_in_request(optional=True)

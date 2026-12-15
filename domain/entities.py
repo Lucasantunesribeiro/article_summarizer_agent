@@ -68,6 +68,9 @@ class SummarizationTask:
     method_used: str | None = None
     execution_time: float | None = None
     idempotency_key: str | None = None
+    # Quem pediu o resumo: id do usuário, "guest-<uuid>" para visitante,
+    # None para pedido anônimo (sem sessão).
+    owner_id: str | None = None
 
     @property
     def is_terminal(self) -> bool:

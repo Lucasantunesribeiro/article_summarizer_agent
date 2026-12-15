@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+from uuid import uuid4
+
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
@@ -12,10 +15,18 @@ from flask_jwt_extended import (
     set_access_cookies,
     set_refresh_cookies,
     unset_jwt_cookies,
+    unset_refresh_cookies,
 )
 
 from application.commands import AuthenticateUserCommand
-from presentation.blueprints.helpers import enforce_rate_limit, get_container
+from presentation.blueprints.helpers import (
+    GUEST_ID_PREFIX,
+    GUEST_ROLE,
+    enforce_rate_limit,
+    get_container,
+)
+
+GUEST_SESSION = timedelta(hours=24)
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -101,6 +112,31 @@ def api_register():
     set_access_cookies(resp, access_token)
     set_refresh_cookies(resp, refresh_token)
     return resp
+
+
+@auth_bp.post("/guest")
+def api_guest():
+    """Sessão de visitante: sem cadastro, sem senha e sem acesso de admin.
+
+    Cria só um token de acesso (24 h, sem refresh) com identidade
+    "guest-<uuid>". Nada é gravado em users; o histórico do visitante são
+    as tarefas com esse owner_id mais os exemplos de demonstração.
+    """
+    limited = enforce_rate_limit("auth")
+    if limited:
+        return limited
+
+    user = {"id": f"{GUEST_ID_PREFIX}{uuid4()}", "username": "Visitante", "role": GUEST_ROLE}
+    access_token = create_access_token(
+        identity=user["id"],
+        additional_claims={"role": GUEST_ROLE, "username": user["username"]},
+        expires_delta=GUEST_SESSION,
+    )
+    response = jsonify({"success": True, "user": user})
+    # Um refresh de sessão anterior devolveria a conta antiga; remove.
+    unset_refresh_cookies(response)
+    set_access_cookies(response, access_token)
+    return response
 
 
 @auth_bp.post("/logout")

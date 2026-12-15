@@ -103,7 +103,10 @@ class SubmitSummarizationHandler:
 
         idempotency_key = None
         if command.idempotency_key:
-            idempotency_key = hashlib.sha256(command.idempotency_key.encode()).hexdigest()[:64]
+            # O dono entra no hash: a mesma chave enviada por outra pessoa não
+            # devolve a tarefa (e a URL) de quem usou a chave primeiro.
+            scoped_key = f"{command.owner_id or ''}:{command.idempotency_key}"
+            idempotency_key = hashlib.sha256(scoped_key.encode()).hexdigest()[:64]
             existing = self._task_repository.get_by_idempotency_key(idempotency_key)
             if existing and existing.status.value != "failed":
                 return existing
@@ -115,6 +118,7 @@ class SubmitSummarizationHandler:
             length=command.length,
             message="Queued...",
             idempotency_key=idempotency_key,
+            owner_id=command.owner_id,
         )
         self._task_repository.add(task)
         if self._outbox_repository is not None:
@@ -307,6 +311,7 @@ class ListTaskHistoryHandler:
             page=query.page,
             per_page=query.per_page,
             statuses=("done", "failed", "error"),
+            owner_ids=query.owner_ids,
         )
         total_pages = max(1, ceil(total / query.per_page)) if query.per_page else 1
         return {
@@ -323,7 +328,7 @@ class GetTaskStatisticsHandler:
         self._task_repository = task_repository
 
     def handle(self, query: GetTaskStatisticsQuery) -> dict:
-        return self._task_repository.get_statistics()
+        return self._task_repository.get_statistics(owner_ids=query.owner_ids)
 
 
 class GetSystemStatusHandler:

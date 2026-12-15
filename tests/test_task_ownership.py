@@ -1,0 +1,128 @@
+"""Histórico por dono e sessão de visitante.
+
+Antes, /api/historico e /api/estatisticas devolviam as tarefas de todos os
+usuários. Agora cada sessão vê só as próprias; o admin vê todas; o visitante
+vê as próprias mais os exemplos de demonstração.
+"""
+
+from __future__ import annotations
+
+from uuid import uuid4
+
+import pytest
+
+from domain.entities import SummarizationTask, TaskStatus
+
+
+def _add_done_task(container, owner_id: str | None, url: str) -> str:
+    task = SummarizationTask(
+        id=str(uuid4()),
+        url=url,
+        method="extractive",
+        length="medium",
+        status=TaskStatus.DONE,
+        progress=100,
+        summary="Resumo.",
+        owner_id=owner_id,
+    )
+    container.task_repository.add(task)
+    return task.id
+
+
+def _history_urls(client, headers=None) -> set[str]:
+    response = client.get("/api/historico", headers=headers or {})
+    assert response.status_code == 200
+    return {task["url"] for task in response.get_json()["tasks"]}
+
+
+@pytest.fixture
+def seeded(container, viewer_headers):
+    """Uma tarefa do viewer, uma de outro usuário, uma anônima e um exemplo."""
+    _add_done_task(container, "viewer-user-id", "https://example.com/do-viewer")
+    _add_done_task(container, "outro-usuario", "https://example.com/de-outro")
+    _add_done_task(container, None, "https://example.com/anonima")
+    _add_done_task(container, "demo", "https://example.com/exemplo")
+    return container
+
+
+class TestHistoryScope:
+    def test_user_sees_only_own_tasks(self, client, seeded, viewer_headers):
+        assert _history_urls(client, viewer_headers) == {"https://example.com/do-viewer"}
+
+    def test_user_stats_count_only_own_tasks(self, client, seeded, viewer_headers):
+        stats = client.get("/api/estatisticas", headers=viewer_headers).get_json()["stats"]
+        assert stats["total"] == 1
+        assert stats["done"] == 1
+
+    def test_admin_sees_every_task(self, client, seeded, admin_headers):
+        assert _history_urls(client, admin_headers) == {
+            "https://example.com/do-viewer",
+            "https://example.com/de-outro",
+            "https://example.com/anonima",
+            "https://example.com/exemplo",
+        }
+
+
+class TestGuestSession:
+    def test_guest_login_creates_session_without_account(self, client, container):
+        response = client.post("/api/auth/guest")
+        assert response.status_code == 200
+        user = response.get_json()["user"]
+        assert user["role"] == "guest"
+        assert user["id"].startswith("guest-")
+        assert container.user_repository.get_by_id(user["id"]) is None
+
+        me = client.get("/api/auth/me").get_json()["user"]
+        assert me["id"] == user["id"]
+        assert me["role"] == "guest"
+
+    def test_guest_sees_own_tasks_and_examples(self, client, seeded):
+        guest_id = client.post("/api/auth/guest").get_json()["user"]["id"]
+        _add_done_task(seeded, guest_id, "https://example.com/do-visitante")
+        assert _history_urls(client) == {
+            "https://example.com/do-visitante",
+            "https://example.com/exemplo",
+        }
+
+    def test_guest_has_no_admin_access(self, client):
+        client.post("/api/auth/guest")
+        csrf = client.get_cookie("csrf_access_token").value
+        headers = {"X-CSRF-TOKEN": csrf}
+        assert client.put("/api/settings", json={}, headers=headers).status_code == 403
+        assert client.post("/api/limpar-cache", headers=headers).status_code == 403
+
+    def test_guest_session_has_no_refresh_token(self, client):
+        client.post("/api/auth/guest")
+        assert client.get_cookie("refresh_token_cookie") is None
+
+
+class TestSubmitRecordsOwner:
+    def test_submit_with_session_records_owner(self, client, container, viewer_headers):
+        response = client.post(
+            "/api/sumarizar", json={"url": "https://example.com/artigo"}, headers=viewer_headers
+        )
+        assert response.status_code == 200
+        task = container.task_repository.get(response.get_json()["task_id"])
+        assert task.owner_id == "viewer-user-id"
+
+    def test_anonymous_submit_has_no_owner(self, client, container):
+        response = client.post("/api/sumarizar", json={"url": "https://example.com/artigo"})
+        assert response.status_code == 200
+        task = container.task_repository.get(response.get_json()["task_id"])
+        assert task.owner_id is None
+
+    def test_same_idempotency_key_from_other_user_is_a_new_task(
+        self, client, viewer_headers, admin_headers
+    ):
+        key = {"X-Idempotency-Key": "mesma-chave"}
+        first = client.post(
+            "/api/sumarizar",
+            json={"url": "https://example.com/a"},
+            headers={**viewer_headers, **key},
+        ).get_json()["task_id"]
+        second = client.post(
+            "/api/sumarizar",
+            json={"url": "https://example.com/a"},
+            headers={**admin_headers, **key},
+        ).get_json()["task_id"]
+        assert first != second

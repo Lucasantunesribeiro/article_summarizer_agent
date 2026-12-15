@@ -27,8 +27,10 @@ from presentation.blueprints.helpers import (
     enforce_rate_limit,
     get_authenticated_user,
     get_container,
+    get_request_identity,
     get_request_ip,
     is_admin_request,
+    task_owner_scope,
     validate_download_path,
 )
 
@@ -126,6 +128,7 @@ def api_summarize():
         ), 400
 
     idempotency_key = request.headers.get("X-Idempotency-Key")
+    owner_id, _role = get_request_identity()
 
     container = get_container()
     dispatcher = getattr(container, "task_dispatcher", None)
@@ -147,6 +150,7 @@ def api_summarize():
             length=length,
             client_ip=get_request_ip(),
             idempotency_key=idempotency_key,
+            owner_id=owner_id,
         )
     )
     return jsonify({"success": True, "task_id": task.id, "message": "Summarisation started."})
@@ -199,7 +203,7 @@ def api_historico():
     page = request.args.get("page", 1, type=int)
     per_page = min(request.args.get("per_page", 20, type=int), 100)
     data = get_container().list_task_history_handler.handle(
-        ListTaskHistoryQuery(page=max(page, 1), per_page=per_page)
+        ListTaskHistoryQuery(page=max(page, 1), per_page=per_page, owner_ids=task_owner_scope())
     )
     return jsonify({"success": True, **data})
 
@@ -210,7 +214,9 @@ def api_statistics():
     return jsonify(
         {
             "success": True,
-            "stats": get_container().get_task_statistics_handler.handle(GetTaskStatisticsQuery()),
+            "stats": get_container().get_task_statistics_handler.handle(
+                GetTaskStatisticsQuery(owner_ids=task_owner_scope())
+            ),
         }
     )
 
