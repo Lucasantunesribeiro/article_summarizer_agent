@@ -5,18 +5,20 @@ from __future__ import annotations
 from datetime import timedelta
 from uuid import uuid4
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
     get_jwt,
     get_jwt_identity,
-    jwt_required,
     set_access_cookies,
     set_refresh_cookies,
     unset_jwt_cookies,
     unset_refresh_cookies,
+    verify_jwt_in_request,
 )
+from flask_jwt_extended.exceptions import CSRFError, JWTExtendedException, NoAuthorizationError
+from jwt.exceptions import PyJWTError
 
 from application.commands import AuthenticateUserCommand
 from presentation.blueprints.helpers import (
@@ -148,9 +150,28 @@ def api_logout():
     return response
 
 
+# Token presente mas inutilizável: vencido, assinado com chave antiga
+# (rotação ou SECRET_KEY efêmera de dev), revogado ou malformado.
+_UNUSABLE_TOKEN_ERRORS = (JWTExtendedException, PyJWTError)
+
+
+def _is_stale_token_error(exc: Exception) -> bool:
+    # CSRF e "sem token" não dizem nada sobre o cookie guardado: apagar a
+    # sessão nesses casos deixaria um site de fora deslogar a pessoa.
+    return not isinstance(exc, (CSRFError, NoAuthorizationError))
+
+
 @auth_bp.post("/refresh")
-@jwt_required(refresh=True)
 def api_refresh():
+    try:
+        verify_jwt_in_request(refresh=True)
+    except _UNUSABLE_TOKEN_ERRORS as exc:
+        response = jsonify({"success": False, "error": "Sessão expirada. Entre de novo."})
+        if _is_stale_token_error(exc):
+            # Sem isso o navegador reenviava o mesmo cookie morto a cada
+            # visita: dois 401 no console por até 30 dias.
+            unset_jwt_cookies(response)
+        return response, 401
     container = get_container()
     user = container.user_repository.get_by_id(str(get_jwt_identity()))
     if not user or not user.is_active:
@@ -166,10 +187,21 @@ def api_refresh():
 
 
 @auth_bp.get("/me")
-@jwt_required(optional=True)
 def api_me():
     # Visitante sem sessão recebe 200 com user=None: "não logado" é um estado
     # normal, não um erro, e assim o navegador não registra 401 no console.
+    try:
+        verify_jwt_in_request(optional=True)
+    except _UNUSABLE_TOKEN_ERRORS as exc:
+        refresh_cookie = current_app.config["JWT_REFRESH_COOKIE_NAME"]
+        if request.cookies.get(refresh_cookie) or not _is_stale_token_error(exc):
+            # Conta com refresh: o 401 faz o cliente renovar e repetir o /me.
+            return jsonify({"success": False, "error": "Sessão expirada."}), 401
+        # Visitante de ontem ou cookie de outra chave: vira "não logado" e o
+        # cookie morto é apagado, em vez de 401 a cada visita.
+        response = jsonify({"success": True, "user": None})
+        unset_jwt_cookies(response)
+        return response
     identity = get_jwt_identity()
     if identity is None:
         return jsonify({"success": True, "user": None})
