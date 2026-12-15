@@ -225,7 +225,7 @@ try:
 
         conn = postgresql
         db_url = (
-            f"postgresql+psycopg2://{conn.info.user}:{conn.info.password or ''}"
+            f"postgresql+psycopg://{conn.info.user}:{conn.info.password or ''}"
             f"@{conn.info.host}:{conn.info.port}/{conn.info.dbname}"
         )
         alembic_cfg = AlembicConfig(str(ROOT / "alembic.ini"))

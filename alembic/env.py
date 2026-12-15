@@ -24,10 +24,11 @@ _configured_url = config.get_main_option("sqlalchemy.url")
 _db_url = _configured_url or os.getenv("DATABASE_URL", "sqlite:///./dev.db")
 if _configured_url == "sqlite:///./dev.db":
     _db_url = os.getenv("DATABASE_URL", _configured_url)
-if _db_url.startswith("postgres://"):
-    _db_url = _db_url.replace("postgres://", "postgresql://", 1)
+from db_url import escape_for_alembic_ini, normalize_database_url  # noqa: E402
 
-config.set_main_option("sqlalchemy.url", _db_url)
+_db_url = normalize_database_url(_db_url)
+
+config.set_main_option("sqlalchemy.url", escape_for_alembic_ini(_db_url))
 
 
 def run_migrations_offline() -> None:

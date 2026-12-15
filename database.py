@@ -13,15 +13,22 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from alembic import command
+from db_url import escape_for_alembic_ini, normalize_database_url
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./dev.db")
-
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+DATABASE_URL = normalize_database_url(os.getenv("DATABASE_URL", "sqlite:///./dev.db"))
 
 ENGINE_OPTIONS: dict[str, object] = {"pool_pre_ping": True}
 if not DATABASE_URL.startswith("sqlite"):
-    ENGINE_OPTIONS.update({"pool_size": 5, "max_overflow": 10})
+    # Postgres gerenciado no plano gratuito (Neon/Supabase) derruba conexões
+    # ociosas quando suspende o banco: pool pequeno, conexões recicladas e
+    # pool_pre_ping para descartar as que morreram.
+    ENGINE_OPTIONS.update(
+        {
+            "pool_size": int(os.getenv("DB_POOL_SIZE", "3")),
+            "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "2")),
+            "pool_recycle": int(os.getenv("DB_POOL_RECYCLE", "280")),
+        }
+    )
 
 engine = create_engine(DATABASE_URL, **ENGINE_OPTIONS)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -56,7 +63,7 @@ def upgrade_schema() -> None:
     with _migration_lock:
         project_root = Path(__file__).resolve().parent
         alembic_cfg = AlembicConfig(str(project_root / "alembic.ini"))
-        alembic_cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
+        alembic_cfg.set_main_option("sqlalchemy.url", escape_for_alembic_ini(DATABASE_URL))
         command.upgrade(alembic_cfg, "head")
         engine.dispose()
 

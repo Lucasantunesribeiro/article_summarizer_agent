@@ -24,7 +24,9 @@ google-genai>=1.0.0
 # Database
 sqlalchemy>=2.0
 alembic>=1.13.0
-psycopg2-binary>=2.9.9
+psycopg[binary]>=3.2
+# SQLAlchemy 2.1 deixou o greenlet opcional; a instrumentação OTel do SQLAlchemy precisa dele.
+greenlet>=3.1
 
 # Cache & messaging
 redis>=5.0.0
