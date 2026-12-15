@@ -9,10 +9,12 @@ from alembic import context
 # access to the values within the .ini file in use.
 config = context.config
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Log do alembic.ini só quando o alembic roda sozinho (CLI, render-build.sh).
+# Dentro do app (database.upgrade_schema) o fileConfig desligava todos os
+# loggers já criados e trocava o handler JSON: rate limiter, pipeline e
+# container ficavam mudos depois das migrations.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Import our models so autogenerate can detect schema changes
 from models import Base  # noqa: E402

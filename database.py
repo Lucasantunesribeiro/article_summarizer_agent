@@ -64,6 +64,8 @@ def upgrade_schema() -> None:
         project_root = Path(__file__).resolve().parent
         alembic_cfg = AlembicConfig(str(project_root / "alembic.ini"))
         alembic_cfg.set_main_option("sqlalchemy.url", escape_for_alembic_ini(DATABASE_URL))
+        # O app já configurou o log (JSON com request_id); ver alembic/env.py.
+        alembic_cfg.attributes["configure_logger"] = False
         command.upgrade(alembic_cfg, "head")
         engine.dispose()
 
