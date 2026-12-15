@@ -7,6 +7,7 @@ import HistoryPage from './pages/HistoryPage'
 import SettingsPage from './pages/SettingsPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
+import PrivacyPage from './pages/PrivacyPage'
 import { useAuth } from './hooks/useAuth'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -36,6 +37,7 @@ export default function App() {
         {/* Pages with Layout (header + footer) */}
         <Route path="/" element={<Layout />}>
           <Route index element={<HomePage />} />
+          <Route path="privacidade" element={<PrivacyPage />} />
           <Route
             path="historico"
             element={

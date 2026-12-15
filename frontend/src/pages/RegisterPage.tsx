@@ -179,8 +179,24 @@ export default function RegisterPage() {
                 />
                 <span className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                   Concordo com os{' '}
-                  <span className="text-primary font-medium">Termos de Uso</span> e a{' '}
-                  <span className="text-primary font-medium">Política de Privacidade</span>.
+                  <Link
+                    to="/privacidade#termos"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary font-medium underline underline-offset-2"
+                  >
+                    Termos de Uso
+                  </Link>{' '}
+                  e a{' '}
+                  <Link
+                    to="/privacidade#privacidade"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary font-medium underline underline-offset-2"
+                  >
+                    Política de Privacidade
+                  </Link>
+                  .
                 </span>
               </label>
 

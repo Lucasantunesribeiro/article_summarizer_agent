@@ -94,6 +94,10 @@ export default function Layout() {
       <footer className="border-t border-slate-200 dark:border-slate-800 py-5 px-6">
         <p className="text-center text-xs text-slate-600 dark:text-slate-400">
           &copy; {new Date().getFullYear()} Sumarizador.ai — Powered by Clean Architecture Flask + React
+          {' · '}
+          <Link to="/privacidade" className="underline underline-offset-2 hover:text-primary">
+            Termos e privacidade
+          </Link>
         </p>
       </footer>
     </div>
