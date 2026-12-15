@@ -84,6 +84,40 @@ jobs:
           files: ./coverage.xml
           fail_ci_if_error: false
 
+  frontend:
+    name: Frontend (eslint, tipos, build, npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit -p .
+      - run: npm run build
+      # Só dependências que vão para o navegador; alertas de ferramentas de
+      # desenvolvimento (vite dev server, eslint) não chegam à produção.
+      - run: npm audit --omit=dev --audit-level=high
+
+  dependency-audit:
+    name: Auditoria de dependências Python (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt --progress-spinner off
+
   docker-build:
     name: Docker build
     runs-on: ubuntu-latest
