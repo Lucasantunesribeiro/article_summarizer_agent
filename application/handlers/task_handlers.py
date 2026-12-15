@@ -142,7 +142,6 @@ class SubmitSummarizationHandler:
                         "url": task.url,
                         "method": task.method,
                         "length": task.length,
-                        "client_ip": command.client_ip,
                     },
                 )
                 self._outbox_repository.add(outbox_entry)
@@ -156,7 +155,6 @@ class SubmitSummarizationHandler:
                     "url": task.url,
                     "method": task.method,
                     "length": task.length,
-                    "client_ip": command.client_ip,
                 },
             )
         )

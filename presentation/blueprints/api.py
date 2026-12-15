@@ -29,7 +29,6 @@ from presentation.blueprints.helpers import (
     get_authenticated_user,
     get_container,
     get_request_identity,
-    get_request_ip,
     is_admin_request,
     task_owner_scope,
 )
@@ -148,7 +147,6 @@ def api_summarize():
             url=url,
             method=method,
             length=length,
-            client_ip=get_request_ip(),
             idempotency_key=idempotency_key,
             owner_id=owner_id,
         )

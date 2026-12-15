@@ -11,7 +11,6 @@ class SubmitSummarizationCommand:
     url: str
     method: str
     length: str
-    client_ip: str
     idempotency_key: str | None = None
     owner_id: str | None = None
 
