@@ -1,5 +1,24 @@
-import axios from 'axios'
+import axios, { type InternalAxiosRequestConfig } from 'axios'
 import { looksLikeSleepingServer, reportServerUnavailable } from './serverStatus'
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** Marca o pedido já repetido depois de renovar a sessão (evita laço). */
+    _retriedAfterRefresh?: boolean
+  }
+}
+
+export const REFRESH_URL = '/api/auth/refresh'
+
+// Rotas de entrada e saída: um 401 nelas é resposta final (senha errada,
+// sessão sem refresh), não sinal de que a sessão expirou.
+const SESSION_ENDPOINTS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/guest',
+  '/api/auth/logout',
+  REFRESH_URL,
+]
 
 export const apiClient = axios.create({
   withCredentials: true,
@@ -8,13 +27,19 @@ export const apiClient = axios.create({
   },
 })
 
-// Inject CSRF token from cookie on mutating requests
+function readCookie(name: string): string | undefined {
+  return document.cookie
+    .split('; ')
+    .find((row) => row.startsWith(`${name}=`))
+    ?.split('=')[1]
+}
+
+// Inject CSRF token from cookie on mutating requests. O refresh confere o
+// token do cookie de refresh; os demais pedidos, o do cookie de acesso.
 apiClient.interceptors.request.use((config) => {
   if (['post', 'put', 'patch', 'delete'].includes(config.method?.toLowerCase() ?? '')) {
-    const csrfToken = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith('csrf_access_token='))
-      ?.split('=')[1]
+    const cookieName = config.url === REFRESH_URL ? 'csrf_refresh_token' : 'csrf_access_token'
+    const csrfToken = readCookie(cookieName)
     if (csrfToken) {
       config.headers['X-CSRF-TOKEN'] = csrfToken
     }
@@ -22,14 +47,56 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
-// Servidor dormindo (cold start do Render) ou reiniciando: mostra o aviso
-// "acordando o servidor" e deixa o erro seguir para quem chamou.
-apiClient.interceptors.response.use(undefined, (error) => {
-  if (axios.isAxiosError(error) && error.code !== 'ERR_CANCELED') {
-    const contentType = error.response?.headers?.['content-type'] as string | undefined
-    if (looksLikeSleepingServer(error.response?.status, contentType)) {
-      reportServerUnavailable()
-    }
+// Vários pedidos podem receber 401 ao mesmo tempo: todos esperam a mesma
+// renovação, em vez de cada um pedir um token novo.
+let pendingRefresh: Promise<void> | null = null
+
+function renewSession(): Promise<void> {
+  if (!pendingRefresh) {
+    pendingRefresh = apiClient
+      .post(REFRESH_URL)
+      .then(() => undefined)
+      .finally(() => {
+        pendingRefresh = null
+      })
   }
+  return pendingRefresh
+}
+
+function shouldRenewSession(status: number | undefined, config?: InternalAxiosRequestConfig): boolean {
+  return (
+    status === 401 &&
+    config !== undefined &&
+    !config._retriedAfterRefresh &&
+    !SESSION_ENDPOINTS.includes(config.url ?? '')
+  )
+}
+
+apiClient.interceptors.response.use(undefined, async (error) => {
+  if (!axios.isAxiosError(error) || error.code === 'ERR_CANCELED') {
+    return Promise.reject(error)
+  }
+
+  // Servidor dormindo (cold start do Render) ou reiniciando: mostra o aviso
+  // "acordando o servidor" e deixa o erro seguir para quem chamou.
+  const contentType = error.response?.headers?.['content-type'] as string | undefined
+  if (looksLikeSleepingServer(error.response?.status, contentType)) {
+    reportServerUnavailable()
+  }
+
+  // Token de acesso vencido: renova com o cookie de refresh e repete o pedido
+  // uma vez. Sem refresh válido (visitante, sessão encerrada), o 401 original
+  // segue e a tela trata como "não logado".
+  const config = error.config
+  if (config && shouldRenewSession(error.response?.status, config)) {
+    config._retriedAfterRefresh = true
+    try {
+      await renewSession()
+    } catch {
+      return Promise.reject(error)
+    }
+    return apiClient.request(config)
+  }
+
   return Promise.reject(error)
 })

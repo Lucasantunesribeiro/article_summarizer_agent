@@ -85,7 +85,7 @@ jobs:
           fail_ci_if_error: false
 
   frontend:
-    name: Frontend (eslint, tipos, build, npm audit)
+    name: Frontend (eslint, tipos, testes, build, npm audit)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -101,10 +101,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit -p .
+      - run: npm test
       - run: npm run build
-      # Só dependências que vão para o navegador; alertas de ferramentas de
-      # desenvolvimento (vite dev server, eslint) não chegam à produção.
-      - run: npm audit --omit=dev --audit-level=high
+      # Todas as dependências, inclusive as de desenvolvimento (vite, vitest):
+      # alerta alto ou crítico em qualquer uma reprova o CI.
+      - run: npm audit --audit-level=high
 
   dependency-audit:
     name: Auditoria de dependências Python (pip-audit)
