@@ -43,14 +43,7 @@ EXPOSE 8080
 # não é passado; o docker-compose de desenvolvimento usa 1.
 ENV WEB_CONCURRENCY=2
 
-# Use Gunicorn for production; PORT is set by Cloud Run automatically
-# Log de acesso sem IP, navegador, referer nem query string: hora, método,
-# rota, status, bytes e duração bastam para operar (ver /privacidade).
-CMD ["gunicorn", \
-     "--bind", "0.0.0.0:8080", \
-     "--threads", "4", \
-     "--timeout", "120", \
-     "--access-logfile", "-", \
-     "--access-logformat", "%(t)s \"%(m)s %(U)s\" %(s)s %(b)s %(M)sms", \
-     "--error-logfile", "-", \
-     "app:app"]
+# Porta (PORT, padrão 8080), threads, timeout e log de acesso sem IP vêm
+# de gunicorn.conf.py, o mesmo arquivo usado no Render. Com 2 processos,
+# defina REDIS_URL para o rate limit valer para os dois juntos.
+CMD ["gunicorn", "--config", "gunicorn.conf.py", "app:app"]

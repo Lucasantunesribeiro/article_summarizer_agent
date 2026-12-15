@@ -40,6 +40,10 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Opcional (Upstash grátis). Sem ele o rate limit fica na memória do
+      # único processo (render-start.sh usa --workers 1), o que é exato.
+      - key: REDIS_URL
+        sync: false
       # Limites para a demo pública não gerar custo/abuso.
       # O proxy do Render anexa o IP de quem conectou ao X-Forwarded-For; o
       # rate limit usa esse valor (o mais à direita), não o que o cliente envia.

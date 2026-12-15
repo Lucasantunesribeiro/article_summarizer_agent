@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 import traceback
 from datetime import timedelta
@@ -22,6 +23,11 @@ from modules.tracing import setup_tracing
 from presentation.blueprints.api import api_bp
 from presentation.blueprints.auth import auth_bp
 from presentation.blueprints.web import web_bp
+
+# X-Request-ID vindo de fora só é aceito neste formato: o valor vai para o
+# log de acesso e para os logs da aplicação, e não pode quebrar linha nem
+# carregar texto arbitrário.
+_REQUEST_ID_FORMAT = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 def create_app() -> Flask:
@@ -128,7 +134,8 @@ def create_app() -> Flask:
     def _set_request_id():
         from uuid import uuid4
 
-        g.request_id = request.headers.get("X-Request-ID") or str(uuid4())
+        incoming = request.headers.get("X-Request-ID", "")
+        g.request_id = incoming if _REQUEST_ID_FORMAT.fullmatch(incoming) else str(uuid4())
 
     @app.after_request
     def _add_security_headers(response):
