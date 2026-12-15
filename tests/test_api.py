@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from domain.entities import SummarizationTask, TaskStatus
@@ -298,51 +296,68 @@ class TestSettingsEndpoints:
         assert response.status_code == 403
 
 
-class TestDownloadValidation:
-    def test_path_outside_outputs_returns_400(self, client, container, tmp_path):
-        outside_file = tmp_path / "outside.txt"
-        outside_file.write_text("secret", encoding="utf-8")
-        task = _completed_task(
-            "aaaaaaaa-0000-0000-0000-000000000001",
-            files_created={"txt": str(outside_file)},
-        )
+class TestDownload:
+    """O arquivo é montado a partir da tarefa no banco, não lido do disco."""
+
+    TASK_ID = "aaaaaaaa-0000-0000-0000-000000000003"
+
+    @pytest.fixture
+    def done_task(self, container):
+        task = _completed_task(self.TASK_ID)
+        task.statistics = {**task.statistics, "title": "Artigo de teste", "model_used": "tfidf"}
         container.task_repository.add(task)
+        return task
 
-        response = client.get(f"/api/download/{task.id}/txt")
-        assert response.status_code == 400
-        assert "Invalid file path" in response.get_json()["error"]
-
-    def test_valid_path_inside_outputs_returns_404_when_missing(self, client, container):
-        from config import config
-
-        file_path = Path(config.output.output_dir) / "missing-summary.txt"
-        task = _completed_task(
-            "aaaaaaaa-0000-0000-0000-000000000002",
-            files_created={"txt": str(file_path)},
-        )
-        container.task_repository.add(task)
-
-        response = client.get(f"/api/download/{task.id}/txt")
-        assert response.status_code == 404
-        assert "File not found" in response.get_json()["error"]
-
-    def test_valid_path_inside_outputs_downloads_file(self, client, container):
-        from config import config
-
-        output_dir = Path(config.output.output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        file_path = output_dir / "summary-test.txt"
-        file_path.write_text("summary content", encoding="utf-8")
-
-        task = _completed_task(
-            "aaaaaaaa-0000-0000-0000-000000000003",
-            files_created={"txt": str(file_path)},
-        )
-        container.task_repository.add(task)
-
-        response = client.get(f"/api/download/{task.id}/txt")
+    def test_txt_download_works_without_any_file_on_disk(self, client, done_task):
+        response = client.get(f"/api/download/{done_task.id}/txt")
         assert response.status_code == 200
-        assert response.data == b"summary content"
+        assert response.mimetype == "text/plain"
+        assert "attachment" in response.headers["Content-Disposition"]
+        body = response.get_data(as_text=True)
+        assert "This is the test summary." in body
+        assert "Título: Artigo de teste" in body
+        assert "https://example.com/article" in body
+
+    def test_md_download_has_title_and_summary(self, client, done_task):
+        body = client.get(f"/api/download/{done_task.id}/md").get_data(as_text=True)
+        assert body.startswith("# Artigo de teste")
+        assert "## Resumo\n\nThis is the test summary." in body
+        assert "| Taxa de compressão | 20.0% |" in body
+
+    def test_json_download_is_valid_json(self, client, done_task):
+        data = client.get(f"/api/download/{done_task.id}/json").get_json()
+        assert data["summary"] == "This is the test summary."
+        assert data["url"] == "https://example.com/article"
+        assert data["model"] == "tfidf"
+        assert data["words_original"] == 100
+
+    def test_files_created_path_is_never_opened(self, client, container, tmp_path):
+        """Um caminho gravado no banco não pode virar leitura de arquivo."""
+        secret = tmp_path / "outside.txt"
+        secret.write_text("conteudo-secreto", encoding="utf-8")
+        task = _completed_task(
+            "aaaaaaaa-0000-0000-0000-000000000001", files_created={"txt": str(secret)}
+        )
+        container.task_repository.add(task)
+
+        body = client.get(f"/api/download/{task.id}/txt").get_data(as_text=True)
+        assert "conteudo-secreto" not in body
+
+    def test_invalid_format_returns_400(self, client, done_task):
+        assert client.get(f"/api/download/{done_task.id}/exe").status_code == 400
+
+    def test_unknown_task_returns_404(self, client):
+        assert client.get("/api/download/nao-existe/txt").status_code == 404
+
+    def test_unfinished_task_returns_404(self, client, container):
+        task = SummarizationTask(
+            id="aaaaaaaa-0000-0000-0000-000000000009",
+            url="https://example.com/a",
+            method="extractive",
+            length="medium",
+        )
+        container.task_repository.add(task)
+        assert client.get(f"/api/download/{task.id}/txt").status_code == 404
 
 
 class TestWebRoutes:

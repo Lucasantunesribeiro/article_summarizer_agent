@@ -75,6 +75,9 @@ class ArticlePipelineRunner:
                 "provider": summary.get("provider"),
                 "model_used": summary.get("model_name"),
                 "fallback_reason": summary.get("fallback_reason"),
+                # Título e idioma alimentam o download montado a partir do banco.
+                "title": scraped.get("title") or "",
+                "language": processed.get("language") or "",
             }
             result: dict[str, Any] = {
                 "success": True,

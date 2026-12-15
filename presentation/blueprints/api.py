@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import os
 
-from flask import Blueprint, Response, current_app, jsonify, request, send_file
+from flask import Blueprint, Response, current_app, jsonify, request
 from flask_jwt_extended import jwt_required
 
 from application.commands import (
@@ -14,6 +14,7 @@ from application.commands import (
     SubmitSummarizationCommand,
     UpdateSettingsCommand,
 )
+from application.exports import EXPORT_FORMATS
 from application.queries import (
     GetSettingsQuery,
     GetSystemStatusQuery,
@@ -31,7 +32,6 @@ from presentation.blueprints.helpers import (
     get_request_ip,
     is_admin_request,
     task_owner_scope,
-    validate_download_path,
 )
 
 api_bp = Blueprint("api", __name__)
@@ -170,20 +170,17 @@ def api_task_status(task_id: str):
 
 @api_bp.get("/api/download/<task_id>/<fmt>")
 def api_download(task_id: str, fmt: str):
-    path = get_container().get_task_download_handler.handle(
+    if fmt not in EXPORT_FORMATS:
+        return jsonify({"success": False, "error": "Formato inválido. Use txt, md ou json."}), 400
+    export = get_container().get_task_download_handler.handle(
         GetTaskDownloadQuery(task_id=task_id, fmt=fmt)
     )
-    if not path:
-        return jsonify({"success": False, "error": "Task not found."}), 404
-
-    resolved = validate_download_path(path)
-    if not resolved:
-        return jsonify({"success": False, "error": "Invalid file path."}), 400
-    if not resolved.exists():
-        return jsonify({"success": False, "error": "File not found on server."}), 404
-
-    return send_file(
-        str(resolved), as_attachment=True, download_name=f"summary_{task_id[:8]}.{fmt}"
+    if not export:
+        return jsonify({"success": False, "error": "Resumo não encontrado ou não concluído."}), 404
+    return Response(
+        export.content,
+        mimetype=export.mimetype,
+        headers={"Content-Disposition": f'attachment; filename="{export.filename}"'},
     )
 
 

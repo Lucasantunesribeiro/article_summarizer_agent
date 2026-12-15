@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from application.commands import CompleteTaskCommand, FailTaskCommand, SubmitSummarizationCommand
 from application.event_bus import EventBus
+from application.exports import TaskExport, build_task_export
 from application.ports import PipelineRunner
 from application.queries import (
     GetSystemStatusQuery,
@@ -294,12 +295,11 @@ class GetTaskDownloadHandler:
     def __init__(self, task_repository: TaskRepository) -> None:
         self._task_repository = task_repository
 
-    def handle(self, query: GetTaskDownloadQuery) -> str | None:
+    def handle(self, query: GetTaskDownloadQuery) -> TaskExport | None:
         task = self._task_repository.get(query.task_id)
-        if not task or not task.files_created:
+        if not task:
             return None
-        path = task.files_created.get(query.fmt)
-        return str(path) if path else None
+        return build_task_export(task, query.fmt)
 
 
 class ListTaskHistoryHandler:

@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import os
-import pathlib
 from typing import Any
 
 from flask import current_app, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
-
-from config import config
 
 
 def get_container():
@@ -104,11 +101,3 @@ def get_claims() -> dict[str, Any]:
         return get_jwt()
     except Exception:
         return {}
-
-
-def validate_download_path(path: str) -> pathlib.Path | None:
-    allowed_dir = pathlib.Path(config.output.output_dir).resolve()
-    resolved_path = pathlib.Path(path).resolve()
-    if not resolved_path.is_relative_to(allowed_dir):
-        return None
-    return resolved_path
