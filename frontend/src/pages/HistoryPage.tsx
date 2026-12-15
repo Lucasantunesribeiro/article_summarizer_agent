@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { listHistory, getStats } from '../api/history'
 import { useAuth } from '../hooks/useAuth'
 import type { Task } from '../api/tasks'
+import { describeSource } from '../lib/source'
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -146,9 +147,9 @@ function TaskRow({ task }: { task: Task }) {
           )}
           <p
             className="text-sm text-slate-700 dark:text-slate-300 truncate"
-            title={task.url}
+            title={describeSource(task.url)}
           >
-            {task.url}
+            {describeSource(task.url)}
           </p>
         </div>
       </td>

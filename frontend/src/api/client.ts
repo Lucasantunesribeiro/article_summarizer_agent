@@ -27,6 +27,19 @@ export const apiClient = axios.create({
   },
 })
 
+/**
+ * Mensagem para mostrar à pessoa: a que o servidor mandou em `error`, ou o
+ * texto padrão. Nunca o "Request failed with status code 400" do axios.
+ */
+export function apiErrorMessage(err: unknown, fallback: string): string {
+  if (axios.isAxiosError(err)) {
+    const serverMessage = (err.response?.data as { error?: unknown } | undefined)?.error
+    if (typeof serverMessage === 'string' && serverMessage.trim()) return serverMessage
+    if (!err.response) return 'Sem conexão com o servidor. Confira a internet e tente de novo.'
+  }
+  return fallback
+}
+
 function readCookie(name: string): string | undefined {
   return document.cookie
     .split('; ')

@@ -1,6 +1,15 @@
 import { useState, FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { submitTask } from '../api/tasks'
+import { submitFile, submitTask } from '../api/tasks'
+import { apiErrorMessage } from '../api/client'
+import {
+  ACCEPTED_EXTENSIONS,
+  checkUploadFile,
+  describeSource,
+  FILE_PREFIX,
+  formatFileSize,
+  MAX_UPLOAD_MB,
+} from '../lib/source'
 import { usePolling } from '../hooks/usePolling'
 
 // ─── Helper ────────────────────────────────────────────────────────────────
@@ -167,7 +176,9 @@ interface LandingProps {
 }
 
 function LandingView({ onTaskSubmitted }: LandingProps) {
+  const [mode, setMode] = useState<'url' | 'file'>('url')
   const [url, setUrl] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [method, setMethod] = useState<'extractive' | 'generative'>('extractive')
   const [length, setLength] = useState<'short' | 'medium' | 'long'>('medium')
   const [loading, setLoading] = useState(false)
@@ -178,11 +189,24 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
     setError(null)
     setLoading(true)
     try {
-      const result = await submitTask({ url, method, length })
-      onTaskSubmitted(result.task_id, url)
+      if (mode === 'file') {
+        if (!file) {
+          setError('Escolha um arquivo PDF, DOCX ou TXT.')
+          return
+        }
+        const problem = checkUploadFile(file)
+        if (problem) {
+          setError(problem)
+          return
+        }
+        const result = await submitFile({ file, method, length })
+        onTaskSubmitted(result.task_id, FILE_PREFIX + file.name)
+      } else {
+        const result = await submitTask({ url, method, length })
+        onTaskSubmitted(result.task_id, url)
+      }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Falha ao enviar tarefa. Tente novamente.'
-      setError(msg)
+      setError(apiErrorMessage(err, 'Falha ao enviar. Tente novamente.'))
     } finally {
       setLoading(false)
     }
@@ -207,8 +231,8 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
               <span className="text-primary">segundos</span>
             </h1>
             <p className="text-slate-500 dark:text-slate-400 text-lg leading-relaxed mb-8">
-              Cole a URL de qualquer artigo e receba um resumo inteligente com os pontos principais
-              destacados. Suporte a TF-IDF extrativo e Gemini generativo.
+              Cole a URL de um artigo ou envie um PDF, DOCX ou TXT e receba um resumo com os pontos
+              principais destacados. Suporte a TF-IDF extrativo e Gemini generativo.
             </p>
 
             {/* URL form card */}
@@ -217,20 +241,86 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
               className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 shadow-xl shadow-slate-200/60 dark:shadow-black/30 p-5"
             >
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="relative">
-                  <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none">
-                    link
-                  </span>
-                  <input
-                    type="url"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="Cole a URL do artigo aqui..."
-                    required
-                    aria-label="URL do artigo"
-                    className="w-full bg-background-light dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-11 pr-4 py-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 transition"
-                  />
+                <div
+                  role="radiogroup"
+                  aria-label="Origem do texto"
+                  className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 dark:bg-slate-900/60 p-1"
+                >
+                  {(
+                    [
+                      ['url', 'link', 'Link'],
+                      ['file', 'upload_file', 'Arquivo'],
+                    ] as const
+                  ).map(([value, icon, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === value}
+                      onClick={() => {
+                        setMode(value)
+                        setError(null)
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                        mode === value
+                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+                        {icon}
+                      </span>
+                      {label}
+                    </button>
+                  ))}
                 </div>
+
+                {mode === 'url' ? (
+                  <div className="relative">
+                    <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none">
+                      link
+                    </span>
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder="Cole a URL do artigo aqui..."
+                      required
+                      aria-label="URL do artigo"
+                      className="w-full bg-background-light dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-11 pr-4 py-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 transition"
+                    />
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="home-file"
+                    className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-background-light dark:bg-slate-900/60 px-4 py-3.5 hover:border-primary/60 focus-within:ring-2 focus-within:ring-primary/40 transition"
+                  >
+                    <span aria-hidden="true" className="material-symbols-outlined text-slate-400 text-[22px]">
+                      description
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-slate-900 dark:text-slate-100">
+                        {file ? file.name : 'Escolha um PDF, DOCX ou TXT'}
+                      </span>
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">
+                        {file
+                          ? formatFileSize(file.size)
+                          : `Até ${MAX_UPLOAD_MB} MB. PDF escaneado (só imagem) não tem texto para ler.`}
+                      </span>
+                    </span>
+                    <input
+                      id="home-file"
+                      type="file"
+                      accept={ACCEPTED_EXTENSIONS.join(',')}
+                      onChange={(e) => {
+                        const chosen = e.target.files?.[0] ?? null
+                        setFile(chosen)
+                        setError(chosen ? checkUploadFile(chosen) : null)
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -355,7 +445,7 @@ function ProcessingView({ url, progress, message }: ProcessingViewProps) {
             <div>
               <h2 className="font-bold text-slate-900 dark:text-white">Processando artigo...</h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 truncate max-w-xs">
-                {url}
+                {describeSource(url)}
               </p>
             </div>
             <span className="ml-auto inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 font-medium animate-pulse">
@@ -462,7 +552,7 @@ function ResultView({
             </p>
           )}
           <h1 className="text-xl font-bold text-slate-900 dark:text-white truncate max-w-xl">
-            {url}
+            {describeSource(url)}
           </h1>
         </div>
 
@@ -686,7 +776,7 @@ function ErrorView({ error, url, onRetry }: { error: string; url: string; onRetr
             💡 {hint}
           </p>
         )}
-        <p className="text-xs text-slate-400 truncate mb-6 font-mono">{url}</p>
+        <p className="text-xs text-slate-400 truncate mb-6 font-mono">{describeSource(url)}</p>
         <button
           onClick={onRetry}
           className="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-lg text-sm font-bold hover:opacity-90 transition"
