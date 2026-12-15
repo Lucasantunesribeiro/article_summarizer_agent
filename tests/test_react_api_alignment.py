@@ -88,3 +88,12 @@ class TestReactSpaRoutes:
         data = response.get_json()
         assert data is not None, "API 404 must return JSON"
         assert data.get("success") is False
+
+
+class TestAuthMeForVisitor:
+    """Visitante sem sessão: /me responde 200 com user=None, não 401."""
+
+    def test_me_without_session_returns_null_user(self, client):
+        response = client.get("/api/auth/me")
+        assert response.status_code == 200
+        assert response.get_json() == {"success": True, "user": None}

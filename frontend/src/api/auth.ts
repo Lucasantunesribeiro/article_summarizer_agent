@@ -14,9 +14,10 @@ export async function logout(): Promise<void> {
   await apiClient.post('/api/auth/logout')
 }
 
-export async function getCurrentUser(): Promise<AuthUser> {
+/** Usuário da sessão atual, ou null para visitante sem login. */
+export async function getCurrentUser(): Promise<AuthUser | null> {
   const res = await apiClient.get('/api/auth/me')
-  return res.data.user as AuthUser
+  return (res.data.user ?? null) as AuthUser | null
 }
 
 export async function refreshToken(): Promise<string> {

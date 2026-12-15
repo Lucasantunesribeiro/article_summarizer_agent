@@ -1,6 +1,7 @@
 import { useState, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { login } from '../api/auth'
+import { useRefreshAuth } from '../hooks/useAuth'
 
 export default function LoginPage() {
   const [username, setUsername] = useState('')
@@ -9,6 +10,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const refreshAuth = useRefreshAuth()
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -16,6 +18,7 @@ export default function LoginPage() {
     setLoading(true)
     try {
       await login(username, password)
+      await refreshAuth()
       navigate('/')
     } catch {
       setError('Credenciais inválidas. Verifique seus dados e tente novamente.')

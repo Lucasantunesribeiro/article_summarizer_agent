@@ -1,6 +1,7 @@
 import { useState, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { register } from '../api/auth'
+import { useRefreshAuth } from '../hooks/useAuth'
 
 export default function RegisterPage() {
   const [username, setUsername] = useState('')
@@ -11,6 +12,7 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const refreshAuth = useRefreshAuth()
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -28,6 +30,7 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       await register(username, password)
+      await refreshAuth()
       navigate('/')
     } catch (err: unknown) {
       const msg =

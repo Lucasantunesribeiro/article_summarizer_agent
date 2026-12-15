@@ -128,8 +128,13 @@ def api_refresh():
 
 
 @auth_bp.get("/me")
-@jwt_required()
+@jwt_required(optional=True)
 def api_me():
+    # Visitante sem sessão recebe 200 com user=None: "não logado" é um estado
+    # normal, não um erro, e assim o navegador não registra 401 no console.
+    identity = get_jwt_identity()
+    if identity is None:
+        return jsonify({"success": True, "user": None})
     claims = get_jwt()
     return jsonify(
         {

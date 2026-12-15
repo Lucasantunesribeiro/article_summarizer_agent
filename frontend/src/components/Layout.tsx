@@ -1,15 +1,17 @@
 import { Outlet, Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../hooks/useAuth'
+import { useAuth, useRefreshAuth } from '../hooks/useAuth'
 import { logout } from '../api/auth'
 
 export default function Layout() {
   const { isAuthenticated, username } = useAuth()
+  const refreshAuth = useRefreshAuth()
   const navigate = useNavigate()
 
   const handleLogout = async () => {
     try {
       await logout()
     } finally {
+      await refreshAuth()
       navigate('/login')
     }
   }
