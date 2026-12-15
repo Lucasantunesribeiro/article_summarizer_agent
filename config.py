@@ -357,6 +357,31 @@ UNWANTED_SELECTORS: list[str] = [
     ".newsletter-popup",
     ".modal",
     ".popup",
+    # Blocos que não são texto corrido: fichas técnicas, caixas de navegação,
+    # marcas de referência e links de edição (padrão MediaWiki/Wikipédia,
+    # comuns também em outros wikis). Sem isso o resumo extrativo começava
+    # pela ficha técnica ("Paradigm Multi-paradigm ...") e trazia "[ 1 ]".
+    "table.infobox",
+    ".infobox",
+    ".navbox",
+    ".vertical-navbox",
+    ".navbar",
+    ".hatnote",
+    ".shortdescription",
+    "#siteSub",
+    "#contentSub",
+    ".mw-jump-link",
+    ".mw-editsection",
+    "#toc",
+    ".toc",
+    "sup.reference",
+    ".reflist",
+    ".references",
+    ".mw-references-wrap",
+    ".catlinks",
+    ".printfooter",
+    "figcaption",
+    ".thumbcaption",
 ]
 
 # Supported ISO 639-1 language codes

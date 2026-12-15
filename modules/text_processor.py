@@ -238,11 +238,15 @@ class TextProcessor:
         # Normalize Unicode characters
         text = unicodedata.normalize("NFKC", text)
 
-        # Fix spacing around punctuation
-        text = re.sub(r"\s*([.!?])\s*", r"\1 ", text)
-        text = re.sub(r"\s*,\s*", ", ", text)
-        text = re.sub(r"\s*;\s*", "; ", text)
-        text = re.sub(r"\s*:\s*", ": ", text)
+        # Fix spacing around punctuation: no space before it, one space after.
+        # Between digits the mark is part of the number ("2.0", "3,5",
+        # "1.000", "10:30") and gets no space: "Python 2.0 was released" used
+        # to become "Python 2. 0 was released", and the sentence splitter
+        # then cut it at "2.".
+        text = re.sub(r"\s+([.!?,;:])", r"\1", text)
+        text = re.sub(r"([.!?])\s+", r"\1 ", text)
+        text = re.sub(r"([,;])(?!\d)\s*", r"\1 ", text)
+        text = re.sub(r"(:)(?![\d/])\s*", r"\1 ", text)
 
         # Ensure sentences end with proper spacing
         text = re.sub(r"([.!?])([A-Z])", r"\1 \2", text)
