@@ -288,6 +288,8 @@ def health():
     except Exception:
         checks["db"] = False
 
+    from modules.llm.providers import configured_providers
+
     status_code = 200 if all(value is not False for value in checks.values()) else 503
     return (
         jsonify(
@@ -295,6 +297,8 @@ def health():
                 "status": "ok" if status_code == 200 else "degraded",
                 "checks": checks,
                 "gemini_model": config.gemini.model_id,
+                # Só os nomes dos provedores com chave definida, nunca a chave.
+                "llm_providers": configured_providers(),
                 "summarization_method": config.summarization.method,
             }
         ),

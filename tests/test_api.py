@@ -38,6 +38,15 @@ class TestHealthEndpoint:
         data = response.get_json()
         assert data["status"] == "ok"
 
+    def test_health_lists_llm_providers_without_keys(self, client, monkeypatch):
+        fake_key = "valor-falso-de-teste-xyz"
+        monkeypatch.setenv("GROQ_API_KEY", fake_key)
+        response = client.get("/health")
+
+        data = response.get_json()
+        assert data["llm_providers"] == ["groq"]
+        assert fake_key not in response.get_data(as_text=True)
+
 
 class TestAuthEndpoints:
     def test_login_returns_tokens_for_seeded_admin(self, client):
