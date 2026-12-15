@@ -385,7 +385,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
             </div>
 
             {/* Note */}
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
               <Icon name="info" className="text-[14px]" />
               Suporta Medium, Substack, portais de notícias e mais.
             </p>
@@ -458,7 +458,7 @@ function ProcessingView({ url, progress, message }: ProcessingViewProps) {
             </div>
           </div>
 
-          <p className="text-xs text-slate-400 dark:text-slate-500 text-center mt-4">
+          <p className="text-xs text-slate-600 dark:text-slate-400 text-center mt-4">
             Isso pode levar alguns segundos dependendo do tamanho do artigo.
           </p>
         </div>

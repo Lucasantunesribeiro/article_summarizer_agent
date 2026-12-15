@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Outlet, Link, useNavigate } from 'react-router-dom'
 import { useAuth, useRefreshAuth } from '../hooks/useAuth'
 import { logout } from '../api/auth'
@@ -88,7 +89,15 @@ export default function Layout() {
 
       {/* Page content */}
       <main className="flex-1">
-        <Outlet />
+        <Suspense
+          fallback={
+            <div role="status" aria-label="Carregando" className="flex justify-center py-24">
+              <Icon name="refresh" className="text-[32px] animate-spin text-slate-400" />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Footer */}
