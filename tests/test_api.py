@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from domain.entities import SummarizationTask, TaskStatus
 from modules.rate_limiter import InMemoryRateLimiter
 
@@ -106,6 +108,61 @@ class TestSummarisationEndpoint:
     def test_no_json_body_returns_400(self, client):
         response = client.post("/api/sumarizar", data="not json")
         assert response.status_code == 400
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "isso-nao-e-url",
+            "https://semdominio",
+            "ftp://example.com/arquivo",
+            "https://127.0.0.1/admin",
+            "http://10.0.0.5/",
+            "http://[::1]/",
+            "http://localhost:8080/",
+            "http://servico.internal/",
+            "https://example.com:99999/",
+            "https://example.123/",
+        ],
+    )
+    def test_unusable_url_is_rejected_synchronously(self, client, url):
+        response = client.post("/api/sumarizar", json={"url": url})
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"url": None},
+            {"url": 123},
+            {"url": "   "},
+            {"url": "https://example.com", "method": 5},
+            {"url": "https://example.com", "length": ["short"]},
+        ],
+    )
+    def test_wrong_types_return_400_not_500(self, client, payload):
+        response = client.post("/api/sumarizar", json=payload)
+
+        assert response.status_code == 400
+
+    def test_json_array_body_returns_400(self, client):
+        response = client.post("/api/sumarizar", json=["https://example.com"])
+
+        assert response.status_code == 400
+
+    def test_null_method_and_length_use_defaults(self, client):
+        response = client.post(
+            "/api/sumarizar",
+            json={"url": "example.com/artigo", "method": None, "length": None},
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["success"] is True
+
+    def test_public_ip_literal_is_accepted(self, client):
+        response = client.post("/api/sumarizar", json={"url": "https://93.184.216.34/"})
+
+        assert response.status_code == 200
 
 
 class TestTaskStatusEndpoint:
@@ -262,3 +319,38 @@ class TestWebRoutes:
         # React SPA catch-all: returns 200 (SPA served) or 503 (not built yet)
         response = client.get("/this/does/not/exist")
         assert response.status_code in (200, 503)
+
+
+class TestRotateSecretEndpoint:
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"grace_period": "abc"},
+            {"grace_period": None},
+            {"grace_period": -1},
+            {"grace_period": 10**9},
+            {"new_secret": "curto"},
+            {"new_secret": 12345},
+        ],
+    )
+    def test_invalid_input_returns_400_not_500(self, client, admin_headers, payload):
+        response = client.post("/api/admin/rotate-secret", json=payload, headers=admin_headers)
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+
+    def test_admin_rotation_succeeds_without_leaking_secret(self, client, admin_headers):
+        response = client.post(
+            "/api/admin/rotate-secret", json={"grace_period": 60}, headers=admin_headers
+        )
+
+        assert response.status_code == 200
+        data = response.get_json()
+        assert data["success"] is True
+        assert data["rotated"] is True
+        assert "secret" not in data
+
+    def test_viewer_cannot_rotate(self, client, viewer_headers):
+        response = client.post("/api/admin/rotate-secret", json={}, headers=viewer_headers)
+
+        assert response.status_code == 403

@@ -34,14 +34,45 @@ from presentation.blueprints.helpers import (
 api_bp = Blueprint("api", __name__)
 
 
-def _validate_url(url: str) -> bool:
+def _url_error(url: str) -> str | None:
+    """Motivo pelo qual *url* não pode ser resumida, ou ``None`` se parece válida.
+
+    Validação só de sintaxe, sem DNS: rejeita na hora o que nunca daria certo
+    (texto solto, host sem domínio, IP privado literal). A checagem completa de
+    SSRF, com resolução de nomes, continua em ``WebScraper`` antes de cada pedido.
+    """
+    import ipaddress
     from urllib.parse import urlparse
 
     try:
         parsed = urlparse(url)
-        return bool(parsed.scheme and parsed.netloc)
-    except Exception:
-        return False
+        hostname = (parsed.hostname or "").lower()
+        _ = parsed.port  # porta inválida levanta ValueError
+    except ValueError:
+        return "URL inválida."
+
+    if parsed.scheme not in ("http", "https") or not hostname:
+        return "URL inválida: use um endereço http(s) completo, como https://site.com/artigo."
+
+    try:
+        ip_obj = ipaddress.ip_address(hostname)
+    except ValueError:
+        ip_obj = None
+
+    if ip_obj is not None:
+        if not ip_obj.is_global:
+            return "Endereços de rede privada ou local não são permitidos."
+        return None
+
+    if hostname == "localhost" or hostname.endswith(
+        (".local", ".internal", ".localhost", ".corp", ".home.arpa")
+    ):
+        return "Endereços de rede privada ou local não são permitidos."
+
+    labels = hostname.split(".")
+    if len(labels) < 2 or not all(labels) or not labels[-1].isalpha() or len(labels[-1]) < 2:
+        return "URL inválida: o endereço precisa de um domínio, como site.com."
+    return None
 
 
 def _normalise_url(url: str) -> str:
@@ -53,6 +84,16 @@ def _normalise_url(url: str) -> str:
     return url
 
 
+def _choice(data: dict, field: str, default: str, allowed: tuple[str, ...]) -> str | None:
+    """Lê *field* de *data*; ausente ou ``null`` vira *default*. ``None`` = inválido."""
+    value = data.get(field)
+    if value is None:
+        return default
+    if not isinstance(value, str) or value.strip().lower() not in allowed:
+        return None
+    return value.strip().lower()
+
+
 @api_bp.post("/api/sumarizar")
 def api_summarize():
     limited = enforce_rate_limit("submit")
@@ -60,21 +101,25 @@ def api_summarize():
         return limited
 
     data = request.get_json(silent=True)
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify({"success": False, "error": "JSON body required."}), 400
 
-    url = _normalise_url(data.get("url", ""))
-    if not url or not _validate_url(url):
-        return jsonify({"success": False, "error": f"Invalid URL: {url!r}"}), 400
+    raw_url = data.get("url")
+    if not isinstance(raw_url, str) or not raw_url.strip():
+        return jsonify({"success": False, "error": "Informe a URL do artigo."}), 400
+    url = _normalise_url(raw_url)
+    url_error = _url_error(url)
+    if url_error:
+        return jsonify({"success": False, "error": url_error}), 400
 
-    method = data.get("method", "extractive").lower()
-    if method not in ("extractive", "generative"):
+    method = _choice(data, "method", "extractive", ("extractive", "generative"))
+    if method is None:
         return jsonify(
             {"success": False, "error": 'method must be "extractive" or "generative".'}
         ), 400
 
-    length = data.get("length", "medium").lower()
-    if length not in ("short", "medium", "long"):
+    length = _choice(data, "length", "medium", ("short", "medium", "long"))
+    if length is None:
         return jsonify(
             {"success": False, "error": 'length must be "short", "medium", or "long".'}
         ), 400
@@ -82,6 +127,18 @@ def api_summarize():
     idempotency_key = request.headers.get("X-Idempotency-Key")
 
     container = get_container()
+    dispatcher = getattr(container, "task_dispatcher", None)
+    if dispatcher is not None and dispatcher.is_saturated():
+        response = jsonify(
+            {
+                "success": False,
+                "error": "Servidor ocupado: muitos resumos em andamento. "
+                "Tente de novo em alguns segundos.",
+            }
+        )
+        response.headers["Retry-After"] = "15"
+        return response, 503
+
     task = container.submit_task_handler.handle(
         SubmitSummarizationCommand(
             url=url,
@@ -185,14 +242,30 @@ def api_rotate_secret():
     if not is_admin_request():
         return jsonify({"success": False, "error": "Unauthorised."}), 403
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    try:
+        grace_period = int(data.get("grace_period", 3600))
+    except (TypeError, ValueError):
+        grace_period = -1
+    if not 0 <= grace_period <= 7 * 24 * 3600:
+        return jsonify(
+            {"success": False, "error": "grace_period deve ser um inteiro entre 0 e 604800."}
+        ), 400
+    new_secret = data.get("new_secret")
+    if new_secret is not None and (not isinstance(new_secret, str) or len(new_secret) < 32):
+        return jsonify(
+            {"success": False, "error": "new_secret deve ser texto com pelo menos 32 caracteres."}
+        ), 400
+
     user = get_authenticated_user()
     result = get_container().rotate_jwt_secret_handler.handle(
         RotateJwtSecretCommand(
             actor_user_id=user.id if user else None,
             actor_username=user.username if user else None,
-            new_secret=data.get("new_secret"),
-            grace_period_seconds=int(data.get("grace_period", 3600)),
+            new_secret=new_secret,
+            grace_period_seconds=grace_period,
         )
     )
     return jsonify(result)
