@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import asdict
+from datetime import datetime, timedelta
 from math import ceil
 from uuid import uuid4
 
@@ -19,6 +22,53 @@ from application.queries import (
 from domain.entities import SummarizationTask
 from domain.events import TaskCompleted, TaskFailed, TaskSubmitted
 from domain.repositories import SettingsRepository, TaskRepository
+
+logger = logging.getLogger(__name__)
+
+STALE_TASK_MESSAGE = (
+    "Tarefa interrompida: o servidor reiniciou ou demorou demais. Envie o pedido de novo."
+)
+
+
+def stale_task_age_seconds() -> int:
+    """Idade a partir da qual uma tarefa não terminada é considerada órfã."""
+    return max(60, int(os.getenv("TASK_STALE_SECONDS", "600")))
+
+
+def is_stale(task: SummarizationTask, *, now: datetime | None = None) -> bool:
+    if task.status.value not in ("queued", "processing"):
+        return False
+    now = now or datetime.utcnow()
+    return now - task.created_at > timedelta(seconds=stale_task_age_seconds())
+
+
+def reap_stale_tasks(
+    task_repository: TaskRepository,
+    fail_task_handler: FailTaskHandler,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Marca como falhas as tarefas órfãs (thread morta num reinício, por exemplo).
+
+    Sem isso a tarefa fica "processando" para sempre e o frontend consulta sem fim.
+    """
+    now = now or datetime.utcnow()
+    cutoff = now - timedelta(seconds=stale_task_age_seconds())
+    try:
+        stale = task_repository.list_unfinished(cutoff)
+    except Exception as exc:
+        logger.warning("Could not list stale tasks: %s", exc)
+        return 0
+    reaped = 0
+    for task in stale:
+        try:
+            fail_task_handler.handle(FailTaskCommand(task_id=task.id, error=STALE_TASK_MESSAGE))
+            reaped += 1
+        except Exception as exc:
+            logger.warning("Could not reap stale task %s: %s", task.id, exc)
+    if reaped:
+        logger.info("Marked %d stale task(s) as failed.", reaped)
+    return reaped
 
 
 def serialize_task(task: SummarizationTask) -> dict:
@@ -215,11 +265,24 @@ class FailTaskHandler:
 
 
 class GetTaskStatusHandler:
-    def __init__(self, task_repository: TaskRepository) -> None:
+    def __init__(
+        self,
+        task_repository: TaskRepository,
+        fail_task_handler: FailTaskHandler | None = None,
+    ) -> None:
         self._task_repository = task_repository
+        self._fail_task_handler = fail_task_handler
 
     def handle(self, query: GetTaskStatusQuery) -> dict | None:
         task = self._task_repository.get(query.task_id)
+        if task and self._fail_task_handler is not None and is_stale(task):
+            try:
+                self._fail_task_handler.handle(
+                    FailTaskCommand(task_id=task.id, error=STALE_TASK_MESSAGE)
+                )
+                task = self._task_repository.get(query.task_id)
+            except Exception as exc:
+                logger.warning("Could not fail stale task %s: %s", task.id, exc)
         return serialize_task(task) if task else None
 
 

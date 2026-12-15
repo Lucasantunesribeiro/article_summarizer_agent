@@ -132,6 +132,22 @@ class SqlAlchemyTaskRepository(TaskRepository):
             row = session.query(Task).filter(Task.idempotency_key == key).first()
             return _to_task_entity(row) if row else None
 
+    def list_unfinished(
+        self, created_before: datetime, limit: int = 200
+    ) -> list[SummarizationTask]:
+        with session_scope() as session:
+            rows = (
+                session.query(Task)
+                .filter(
+                    Task.status.in_(("queued", "processing")),
+                    Task.created_at < created_before,
+                )
+                .order_by(Task.created_at)
+                .limit(limit)
+                .all()
+            )
+            return [_to_task_entity(row) for row in rows]
+
     def get_statistics(self) -> dict[str, int]:
         with session_scope() as session:
             counts = {

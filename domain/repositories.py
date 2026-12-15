@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import Any
 
 from .entities import AuditLogEntry, OutboxEntry, SummarizationTask, User
@@ -28,6 +29,12 @@ class TaskRepository(ABC):
 
     @abstractmethod
     def get_by_idempotency_key(self, key: str) -> SummarizationTask | None: ...
+
+    @abstractmethod
+    def list_unfinished(
+        self, created_before: datetime, limit: int = 200
+    ) -> list[SummarizationTask]:
+        """Tarefas ainda em fila ou processando criadas antes de *created_before*."""
 
 
 class UserRepository(ABC):

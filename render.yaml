@@ -44,6 +44,11 @@ services:
       # rate limit usa esse valor (o mais à direita), não o que o cliente envia.
       - key: TRUSTED_PROXY_HOPS
         value: "1"
+      # 512 MB: no máximo 2 resumos simultâneos, 6 na fila; acima disso, 503.
+      - key: TASK_WORKERS
+        value: "2"
+      - key: TASK_QUEUE_MAX
+        value: "6"
       - key: RATE_LIMIT_MAX
         value: "5"
       - key: RATE_LIMIT_WINDOW
