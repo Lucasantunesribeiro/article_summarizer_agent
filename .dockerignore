@@ -20,3 +20,6 @@ frontend/node_modules
 *.sqlite3
 dev.db
 .env
+static/dist
+frontend/dist
+.playwright-mcp
