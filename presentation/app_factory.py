@@ -48,6 +48,8 @@ def create_app() -> Flask:
     app.config["JWT_SECRET_KEY"] = secret_key
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=config.auth.jwt_expires_hours)
     app.config["JWT_REFRESH_TOKEN_EXPIRES"] = timedelta(days=30)
+    # Teto do corpo de qualquer pedido; o upload de PDF/DOCX é o maior.
+    app.config["MAX_CONTENT_LENGTH"] = config.upload.max_bytes + 64 * 1024
     app.config["JWT_TOKEN_LOCATION"] = ["headers", "cookies"]
     app.config["JWT_COOKIE_SECURE"] = config.auth.jwt_cookie_secure
     app.config["JWT_COOKIE_CSRF_PROTECT"] = config.auth.jwt_cookie_csrf_protect
@@ -183,6 +185,13 @@ def create_app() -> Flask:
         if index.exists():
             return send_file(str(index)), 200
         return jsonify({"success": False, "error": "Not found."}), 404
+
+    @app.errorhandler(413)
+    def handle_413(error):
+        limit_mb = config.upload.max_bytes // (1024 * 1024)
+        return jsonify(
+            {"success": False, "error": f"Arquivo grande demais: o limite é {limit_mb} MB."}
+        ), 413
 
     @app.errorhandler(500)
     def handle_500(error):

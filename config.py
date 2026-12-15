@@ -228,6 +228,13 @@ class ModelConfig:
 
 
 @dataclass
+class UploadConfig:
+    """Upload de PDF/DOCX/TXT em /api/sumarizar-arquivo."""
+
+    max_bytes: int = max(1, int(os.getenv("UPLOAD_MAX_MB", "10"))) * 1024 * 1024
+
+
+@dataclass
 class RateLimitConfig:
     """Simple per-IP rate-limit settings for the Flask API."""
 
@@ -276,6 +283,7 @@ class Config:
         self.model = ModelConfig()
         self.rate_limit = RateLimitConfig()
         self.auth = AuthConfig()
+        self.upload = UploadConfig()
 
     def update_from_args(self, args: object) -> None:
         """Apply CLI argument overrides (argparse namespace)."""

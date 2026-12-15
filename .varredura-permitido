@@ -2,3 +2,5 @@
 .github/workflows/ci.yml:senha
 # Referência a segredo do Secret Manager (nome:versão), não o valor.
 docs/deployment.md:token de acesso
+# Rota admin de rotação da chave: lê o campo "new_secret" do pedido, sem valor no código.
+presentation/blueprints/api.py:secret

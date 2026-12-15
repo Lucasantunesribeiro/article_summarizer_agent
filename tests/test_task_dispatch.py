@@ -44,6 +44,18 @@ def no_broker(monkeypatch):
 
 
 class TestAsyncTaskDispatcher:
+    def test_repassa_texto_do_upload_ao_handler(self, no_broker):
+        recebidos = []
+
+        class _Handler:
+            def handle(self, task_id, url, method, length, document=None):
+                recebidos.append(document)
+
+        dispatcher = AsyncTaskDispatcher(_Handler(), max_workers=1, max_backlog=1)
+        dispatcher.dispatch("u", "arquivo://a.txt", "extractive", "short", {"content": "x"})
+        _wait_idle(dispatcher)
+        assert recebidos == [{"content": "x"}]
+
     def test_rejects_beyond_workers_plus_backlog(self, no_broker):
         handler = _BlockingHandler()
         dispatcher = AsyncTaskDispatcher(handler, max_workers=1, max_backlog=1)

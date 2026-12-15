@@ -144,11 +144,21 @@ class AsyncTaskDispatcher:
         with self._lock:
             return self._in_flight >= self.capacity
 
-    def dispatch(self, task_id: str, url: str, method: str, length: str) -> None:
+    def dispatch(
+        self,
+        task_id: str,
+        url: str,
+        method: str,
+        length: str,
+        document: dict | None = None,
+    ) -> None:
         if self._celery_available:
             from tasks.summarization_task import summarize_article  # noqa: PLC0415
 
-            summarize_article.delay(task_id, url, method, length)
+            # Só manda o texto quando há upload: mensagens de URL ficam iguais
+            # às de antes, e um worker antigo na fila continua entendendo.
+            extra = {"document": document} if document is not None else {}
+            summarize_article.delay(task_id, url, method, length, **extra)
             return
 
         with self._lock:
@@ -163,15 +173,16 @@ class AsyncTaskDispatcher:
                 )
             executor = self._executor
         try:
-            executor.submit(self._run, task_id, url, method, length)
+            executor.submit(self._run, task_id, url, method, length, document)
         except Exception:
             with self._lock:
                 self._in_flight -= 1
             raise
 
-    def _run(self, task_id: str, url: str, method: str, length: str) -> None:
+    def _run(self, task_id: str, url: str, method: str, length: str, document: dict | None) -> None:
         try:
-            self._process_task_handler.handle(task_id, url, method, length)
+            extra = {"document": document} if document is not None else {}
+            self._process_task_handler.handle(task_id, url, method, length, **extra)
         except Exception:
             logger.exception("Unhandled error while processing task %s", task_id)
         finally:
@@ -259,6 +270,7 @@ def build_runtime_container() -> RuntimeContainer:
                 url=event.payload["url"],
                 method=event.payload["method"],
                 length=event.payload["length"],
+                document=event.payload.get("document"),
             )
         except DispatcherBusyError as exc:
             # Corrida rara: a fila encheu entre a checagem da API e o envio.

@@ -155,6 +155,8 @@ class SubmitSummarizationHandler:
                     "url": task.url,
                     "method": task.method,
                     "length": task.length,
+                    # Texto do upload: só no evento em memória, nunca na outbox.
+                    "document": command.document,
                 },
             )
         )
@@ -172,7 +174,14 @@ class ProcessTaskHandler:
         self._pipeline_runner = pipeline_runner
         self._event_bus = event_bus
 
-    def handle(self, task_id: str, url: str, method: str, length: str) -> dict:
+    def handle(
+        self,
+        task_id: str,
+        url: str,
+        method: str,
+        length: str,
+        document: dict | None = None,
+    ) -> dict:
         try:
             from modules.metrics import ACTIVE_TASKS
 
@@ -192,7 +201,7 @@ class ProcessTaskHandler:
         task.mark_processing()
         self._task_repository.update(task)
         try:
-            result = self._pipeline_runner.run(url, method=method, length=length)
+            result = self._pipeline_runner.run(url, method=method, length=length, document=document)
             if result.get("success"):
                 completed = CompleteTaskCommand(task_id=task_id, result=result)
                 return CompleteTaskHandler(self._task_repository, self._event_bus).handle(completed)

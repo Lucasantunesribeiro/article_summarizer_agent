@@ -7,6 +7,7 @@ import os
 
 from flask import Blueprint, Response, current_app, jsonify, request
 from flask_jwt_extended import jwt_required
+from werkzeug.utils import secure_filename
 
 from application.commands import (
     ClearCacheCommand,
@@ -24,6 +25,7 @@ from application.queries import (
     ListTaskHistoryQuery,
 )
 from config import config
+from modules.document_extractor import DocumentError, extract_document
 from presentation.blueprints.helpers import (
     enforce_rate_limit,
     get_authenticated_user,
@@ -130,17 +132,9 @@ def api_summarize():
     owner_id, _role = get_request_identity()
 
     container = get_container()
-    dispatcher = getattr(container, "task_dispatcher", None)
-    if dispatcher is not None and dispatcher.is_saturated():
-        response = jsonify(
-            {
-                "success": False,
-                "error": "Servidor ocupado: muitos resumos em andamento. "
-                "Tente de novo em alguns segundos.",
-            }
-        )
-        response.headers["Retry-After"] = "15"
-        return response, 503
+    busy = _busy_response(container)
+    if busy:
+        return busy
 
     task = container.submit_task_handler.handle(
         SubmitSummarizationCommand(
@@ -149,6 +143,74 @@ def api_summarize():
             length=length,
             idempotency_key=idempotency_key,
             owner_id=owner_id,
+        )
+    )
+    return jsonify({"success": True, "task_id": task.id, "message": "Summarisation started."})
+
+
+def _busy_response(container):
+    dispatcher = getattr(container, "task_dispatcher", None)
+    if dispatcher is None or not dispatcher.is_saturated():
+        return None
+    response = jsonify(
+        {
+            "success": False,
+            "error": "Servidor ocupado: muitos resumos em andamento. "
+            "Tente de novo em alguns segundos.",
+        }
+    )
+    response.headers["Retry-After"] = "15"
+    return response, 503
+
+
+@api_bp.post("/api/sumarizar-arquivo")
+def api_summarize_file():
+    """Resume um PDF, DOCX ou TXT enviado como ``multipart/form-data``.
+
+    O texto é extraído aqui, no pedido, para que um arquivo ilegível volte
+    como erro na hora (400), sem criar tarefa. O texto segue para o pipeline
+    junto do evento; o arquivo em si não é gravado.
+    """
+    limited = enforce_rate_limit("submit")
+    if limited:
+        return limited
+
+    upload = request.files.get("arquivo")
+    if upload is None or not upload.filename:
+        return jsonify({"success": False, "error": "Envie um arquivo no campo 'arquivo'."}), 400
+
+    method = _choice(request.form, "method", "extractive", ("extractive", "generative"))
+    if method is None:
+        return jsonify(
+            {"success": False, "error": 'method must be "extractive" or "generative".'}
+        ), 400
+    length = _choice(request.form, "length", "medium", ("short", "medium", "long"))
+    if length is None:
+        return jsonify(
+            {"success": False, "error": 'length must be "short", "medium", or "long".'}
+        ), 400
+
+    filename = secure_filename(upload.filename) or "documento"
+    try:
+        document = extract_document(upload.read(), filename)
+    except DocumentError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    if len(document["content"].strip()) < 100:
+        return jsonify({"success": False, "error": "O arquivo tem pouco texto para resumir."}), 400
+
+    owner_id, _role = get_request_identity()
+    container = get_container()
+    busy = _busy_response(container)
+    if busy:
+        return busy
+
+    task = container.submit_task_handler.handle(
+        SubmitSummarizationCommand(
+            url=f"arquivo://{filename}",
+            method=method,
+            length=length,
+            owner_id=owner_id,
+            document=document,
         )
     )
     return jsonify({"success": True, "task_id": task.id, "message": "Summarisation started."})

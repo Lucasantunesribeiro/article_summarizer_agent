@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from pathlib import Path
@@ -36,7 +37,9 @@ class ArticlePipelineRunner:
         url: str,
         method: str | None = None,
         length: str | None = None,
+        document: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """Resume a URL ou, com ``document``, um texto já extraído de um upload."""
         effective_method = method or config.summarization.method
         effective_length = length or config.summarization.summary_length
         start = time.time()
@@ -44,12 +47,16 @@ class ArticlePipelineRunner:
         # A chave inclui método e tamanho: antes, um resumo extrativo em cache
         # era devolvido para um pedido generativo (ou de outro tamanho) da mesma URL.
         cache_key = f"{effective_method}:{effective_length}:{url}"
+        if document is not None:
+            # Upload: o mesmo nome de arquivo pode ter outro conteúdo.
+            digest = hashlib.sha256(document.get("content", "").encode()).hexdigest()
+            cache_key = f"{effective_method}:{effective_length}:doc:{digest}"
         cached = self.file_manager.load_cached_result(cache_key)
         if cached:
             return cached
 
         try:
-            scraped = self.web_scraper.scrape_article(url)
+            scraped = document if document is not None else self.web_scraper.scrape_article(url)
             if not scraped.get("content") or len(scraped["content"].strip()) < 100:
                 raise ValueError("Insufficient content extracted.")
 
@@ -163,8 +170,9 @@ class LazyPipelineRunner:
         url: str,
         method: str | None = None,
         length: str | None = None,
+        document: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        return self._ensure_runner().run(url, method=method, length=length)
+        return self._ensure_runner().run(url, method=method, length=length, document=document)
 
     def clear_cache(self) -> None:
         if config.output.cache_enabled:

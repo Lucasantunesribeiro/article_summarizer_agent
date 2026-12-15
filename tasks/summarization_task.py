@@ -17,10 +17,13 @@ logger = logging.getLogger(__name__)
     autoretry_for=(Exception,),
     retry_backoff=True,
 )
-def summarize_article(self, task_id: str, url: str, method: str, length: str) -> dict:
+def summarize_article(
+    self, task_id: str, url: str, method: str, length: str, document: dict | None = None
+) -> dict:
     try:
         container = build_runtime_container()
-        return container.process_task_handler.handle(task_id, url, method, length)
+        extra = {"document": document} if document is not None else {}
+        return container.process_task_handler.handle(task_id, url, method, length, **extra)
     except self.MaxRetriesExceededError:
         logger.error("Celery task %s exhausted all retries — writing to dead-letter.", task_id)
         try:
