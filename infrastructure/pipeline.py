@@ -66,6 +66,16 @@ class ArticlePipelineRunner:
                 raise ValueError("Generated summary is empty.")
 
             files = self.file_manager.save_results(summary, scraped, processed)
+            # Quem gerou o resumo vai junto das estatísticas (coluna JSON da
+            # tarefa), para a interface mostrar o modelo sem migração de banco.
+            statistics = {
+                **files["summary_stats"],
+                "method_used": summary["method_used"],
+                "requested_method": summary.get("requested_method", effective_method),
+                "provider": summary.get("provider"),
+                "model_used": summary.get("model_name"),
+                "fallback_reason": summary.get("fallback_reason"),
+            }
             result: dict[str, Any] = {
                 "success": True,
                 "url": url,
@@ -73,10 +83,13 @@ class ArticlePipelineRunner:
                 "summary": summary["summary"],
                 "method_used": summary["method_used"],
                 "files_created": files["files_created"],
-                "statistics": files["summary_stats"],
+                "statistics": statistics,
                 "timestamp": time.time(),
             }
-            self.file_manager.save_to_cache(cache_key, result)
+            # Resumo extrativo entregue no lugar de um generativo não entra no
+            # cache: assim que o provedor voltar, o pedido seguinte usa a IA.
+            if summary["method_used"] == effective_method:
+                self.file_manager.save_to_cache(cache_key, result)
             return result
         except Exception as exc:
             logger.error("Pipeline failed for %s: %s", url, exc)

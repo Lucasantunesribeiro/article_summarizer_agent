@@ -158,15 +158,15 @@ class GeminiConfig:
 
     api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
 
-    # Fast, low-latency model (default)
+    # Modelo estável, rápido e com plano gratuito (sem data de desligamento
+    # anunciada em dez/2026). O antigo gemini-2.5-flash-preview-05-20 foi
+    # desligado em 18/11/2025, e gemini-2.5-flash já redireciona para este.
     model_id: str = field(
-        default_factory=lambda: os.getenv("GEMINI_MODEL_ID", "gemini-2.5-flash-preview-05-20")
+        default_factory=lambda: os.getenv("GEMINI_MODEL_ID", "gemini-3.5-flash-lite")
     )
 
-    # Higher-quality alternative — set GEMINI_MODEL_ID env var to override
-    # e.g. GEMINI_MODEL_ID=gemini-2.5-pro-preview-05-06
-
-    max_output_tokens: int = 1024
+    # Inclui tokens de raciocínio dos modelos que "pensam" antes de responder.
+    max_output_tokens: int = int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "2048"))
     temperature: float = 0.7
 
     # Truncate input to avoid large bills (characters, not tokens)

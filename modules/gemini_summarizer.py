@@ -16,7 +16,7 @@ Fluxo de uma sumarização:
 
 Configuration (env vars):
     GEMINI_API_KEY    — required for the real Gemini client.
-    GEMINI_MODEL_ID   — default: gemini-2.5-flash-preview-05-20
+    GEMINI_MODEL_ID   — default: gemini-3.5-flash-lite (estável, plano gratuito)
     GEMINI_TIMEOUT, GEMINI_MAX_ATTEMPTS, GEMINI_RETRY_BASE_DELAY,
     GEMINI_RETRY_MAX_DELAY, GEMINI_TOTAL_TIMEOUT, GEMINI_MAX_SUMMARY_CHARS.
 """
@@ -110,10 +110,16 @@ class LLMSummarizer:
         if not clean_text.strip():
             raise ValueError("No text available for summarisation.")
 
+        # Provedores gratuitos têm limites de tokens diferentes: o cliente
+        # pode declarar um teto menor que o padrão do Gemini.
+        max_chars = min(
+            config.gemini.max_input_chars,
+            getattr(self._client, "max_input_chars", None) or config.gemini.max_input_chars,
+        )
         prompt = build_summary_prompt(
             clean_text,
             length_instruction=length_instruction,
-            max_chars=config.gemini.max_input_chars,
+            max_chars=max_chars,
             nonce=self._nonce,
         )
         if not prompt.article_text:
@@ -122,7 +128,7 @@ class LLMSummarizer:
             logger.info(
                 "Input truncated to %d chars for LLM (limit %d)",
                 len(prompt.article_text),
-                config.gemini.max_input_chars,
+                max_chars,
             )
 
         base_request = LLMRequest(

@@ -102,6 +102,8 @@ class FileManager:
                 "length_setting": summary_data.get("summary_length_setting", "medium"),
                 "selected_sentences": summary_data.get("selected_sentences", []),
                 "model_name": summary_data.get("model_name", "N/A"),
+                "provider": summary_data.get("provider"),
+                "fallback_reason": summary_data.get("fallback_reason"),
             },
             "statistics": processing_stats,
             "original_content": {

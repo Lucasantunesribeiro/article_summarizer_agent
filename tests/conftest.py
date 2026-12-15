@@ -23,6 +23,9 @@ os.environ.setdefault("FLASK_DEBUG", "true")
 # é construído (fallback extrativo) e testes do modo generativo injetam
 # modules.llm.FakeLLMClient. Sobrescreve qualquer chave vinda do ambiente/CI.
 os.environ["GEMINI_API_KEY"] = ""
+os.environ["GROQ_API_KEY"] = ""
+os.environ["OPENROUTER_API_KEY"] = ""
+os.environ.pop("LLM_PROVIDERS", None)
 os.environ.setdefault("ADMIN_USER", "admin")
 os.environ.setdefault("ADMIN_PASSWORD", "Admin123!")
 os.environ.setdefault("JWT_COOKIE_CSRF_PROTECT", "true")
@@ -73,12 +76,13 @@ socket.socket.connect_ex = _guarded_connect_ex  # type: ignore[method-assign]
 @pytest.fixture(autouse=True)
 def _forbid_real_llm(monkeypatch):
     """Falha o teste se o adaptador Gemini real for usado."""
-    from modules.llm import gemini
+    from modules.llm import gemini, openai_compat
 
     def _blocked(self, request):
         raise AssertionError("Teste chamou o provedor de LLM real; use FakeLLMClient.")
 
     monkeypatch.setattr(gemini.GeminiLLMClient, "generate", _blocked)
+    monkeypatch.setattr(openai_compat.OpenAICompatLLMClient, "generate", _blocked)
 
 
 @pytest.fixture(autouse=True)

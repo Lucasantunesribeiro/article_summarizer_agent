@@ -2,17 +2,22 @@
 Summarizer — Dispatcher for Extractive and Generative Summarisation
 ====================================================================
 
-Two backends:
-  - ExtractiveSummarizer: TF-IDF + position + cosine scoring.
-    Works offline, no API key needed.
-  - GeminiSummarizer: Google Gemini API.
-    Requires GEMINI_API_KEY; falls back to extractive if unavailable.
+Dois caminhos:
+  - ExtractiveSummarizer: TF-IDF + posição + similaridade de cosseno.
+    Roda localmente, sem chave de API.
+  - Generativo: cadeia de provedores gratuitos atrás da porta ``LLMClient``
+    (Gemini → Groq → OpenRouter, ver ``modules.llm.providers``). Cada
+    provedor é tentado em ordem; se todos falharem (ou nenhum estiver
+    configurado) o resumo extrativo é usado e o motivo fica registrado em
+    ``fallback_reason`` para a interface mostrar.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import time
+from collections.abc import Callable, Sequence
 
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -22,6 +27,35 @@ from config import config
 
 logger = logging.getLogger(__name__)
 
+EXTRACTIVE_MODEL_NAME = "extractive-tfidf"
+EXTRACTIVE_PROVIDER = "local"
+
+
+def describe_llm_failure(exc: BaseException) -> str:
+    """Motivo curto, em português e sem dados sensíveis, para a interface."""
+    from modules.llm.base import (  # noqa: PLC0415
+        LLMOutputError,
+        LLMPermanentError,
+        LLMTransientError,
+    )
+    from modules.retry import RetryBudgetExceeded  # noqa: PLC0415
+
+    if isinstance(exc, RetryBudgetExceeded):
+        return "tempo esgotado"
+    if isinstance(exc, LLMTransientError):
+        if exc.status == 429:
+            return "limite de uso gratuito atingido"
+        return "instabilidade temporária"
+    if isinstance(exc, LLMPermanentError):
+        if exc.status in (401, 403):
+            return "chave inválida ou sem permissão"
+        if exc.status == 404:
+            return "modelo não encontrado"
+        return "erro do provedor"
+    if isinstance(exc, LLMOutputError):
+        return "resposta rejeitada pela validação"
+    return "erro inesperado"
+
 
 # ---------------------------------------------------------------------------
 # Top-level dispatcher
@@ -29,29 +63,45 @@ logger = logging.getLogger(__name__)
 
 
 class Summarizer:
-    """Dispatches to Gemini or extractive depending on config / availability."""
+    """Despacha para a cadeia de LLMs ou para o extrativo."""
 
-    def __init__(self, llm_client: object | None = None) -> None:
-        """``llm_client``: implementação de ``modules.llm.LLMClient`` a usar no
-        modo generativo (ex.: ``FakeLLMClient`` em testes). Sem ele, o cliente
-        Gemini real é criado sob demanda a partir de ``GEMINI_API_KEY``."""
+    def __init__(
+        self,
+        llm_client: object | None = None,
+        *,
+        llm_clients: Sequence[object] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """
+        Args:
+            llm_client: um único cliente da porta ``LLMClient`` (ex.:
+                ``FakeLLMClient`` em testes). Atalho para ``llm_clients=[...]``.
+            llm_clients: cadeia explícita de clientes, em ordem de preferência.
+                Sem nenhum dos dois, a cadeia é montada sob demanda a partir
+                das variáveis de ambiente (``build_llm_chain``).
+            sleep, clock: injetáveis para testes de retry sem espera real.
+        """
         self._extractive = ExtractiveSummarizer()
-        self._llm_client = llm_client
-        self._gemini: object | None = None  # lazy init
+        if llm_clients is not None:
+            self._chain: list[object] | None = list(llm_clients)
+        elif llm_client is not None:
+            self._chain = [llm_client]
+        else:
+            self._chain = None  # montada na primeira chamada generativa
+        self._sleep = sleep
+        self._clock = clock
 
-        if config.summarization.method == "generative" or llm_client is not None:
-            self._gemini = self._try_init_gemini()
+    def llm_chain(self) -> list[object]:
+        if self._chain is None:
+            try:
+                from modules.llm.providers import build_llm_chain  # noqa: PLC0415
 
-    def _try_init_gemini(self) -> object | None:
-        try:
-            from .gemini_summarizer import GeminiSummarizer  # noqa: PLC0415
-
-            gs = GeminiSummarizer(client=self._llm_client)
-            logger.info("Gemini summarizer ready.")
-            return gs
-        except Exception as exc:
-            logger.warning("Gemini summarizer unavailable (%s); using extractive fallback.", exc)
-            return None
+                self._chain = build_llm_chain()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Falha ao montar a cadeia de LLM: %s", exc)
+                self._chain = []
+        return self._chain
 
     def summarize(
         self,
@@ -63,13 +113,13 @@ class Summarizer:
 
         Args:
             processed_data: Dict produced by TextProcessor.process_text().
-            method: Per-call override for summarisation method
-                ("extractive" / "generative"). Falls back to config default.
-            length: Per-call override for summary length
-                ("short" / "medium" / "long"). Falls back to config default.
+            method: Per-call override ("extractive" / "generative").
+            length: Per-call override ("short" / "medium" / "long").
 
         Returns:
-            Dict with at least: summary (str), method_used (str).
+            Dict with at least: summary, method_used, requested_method,
+            provider, model_name and fallback_reason (None when the requested
+            method was honoured by the first provider).
         """
         sentences: list[str] = processed_data.get("sentences", [])
         if not sentences:
@@ -79,39 +129,84 @@ class Summarizer:
         effective_method = method or config.summarization.method
         effective_length = length or config.summarization.summary_length
 
-        try:
-            if effective_method == "generative" and self._gemini is None:
-                self._gemini = self._try_init_gemini()
-            if effective_method == "generative" and self._gemini is not None:
-                result = self._gemini.summarize(  # type: ignore[attr-defined]
-                    processed_data, length=effective_length
-                )
-            elif effective_method == "generative" and config.summarization.use_fallback:
-                logger.info("Gemini unavailable — falling back to extractive.")
-                result = self._extractive.summarize(
-                    sentences, processed_data, length=effective_length
-                )
-            else:
-                result = self._extractive.summarize(
-                    sentences, processed_data, length=effective_length
-                )
+        if effective_method == "generative":
+            result = self._summarize_generative(processed_data, sentences, effective_length)
+        else:
+            result = self._summarize_extractive(processed_data, sentences, effective_length)
+            result["fallback_reason"] = None
 
-        except Exception as exc:
-            logger.error("Primary summarisation failed: %s", exc)
-            if config.summarization.use_fallback and effective_method != "extractive":
-                logger.info("Falling back to extractive summarisation.")
-                result = self._extractive.summarize(
-                    sentences, processed_data, length=effective_length
-                )
-            else:
-                raise
-
-        # Attach common metadata
+        result["requested_method"] = effective_method
         result.setdefault("method_used", effective_method)
         result["original_sentence_count"] = len(sentences)
         result["summary_length_setting"] = effective_length
         result["language"] = processed_data.get("language", "unknown")
         return result
+
+    def _summarize_extractive(
+        self, processed_data: dict, sentences: list[str], length: str
+    ) -> dict:
+        result = self._extractive.summarize(sentences, processed_data, length=length)
+        result["provider"] = EXTRACTIVE_PROVIDER
+        result["model_name"] = EXTRACTIVE_MODEL_NAME
+        return result
+
+    def _summarize_generative(
+        self, processed_data: dict, sentences: list[str], length: str
+    ) -> dict:
+        from modules.gemini_summarizer import LLMSummarizer  # noqa: PLC0415
+        from modules.retry import RetryPolicy  # noqa: PLC0415
+
+        chain = self.llm_chain()
+        failures: list[tuple[str, str]] = []
+        last_exc: BaseException | None = None
+        deadline = self._clock() + config.gemini.total_timeout
+
+        for client in chain:
+            provider = str(getattr(client, "provider", "llm"))
+            remaining = deadline - self._clock()
+            if remaining <= 1:
+                failures.append((provider, "tempo esgotado"))
+                break
+            policy = RetryPolicy(
+                max_attempts=max(1, config.gemini.max_attempts),
+                base_delay=config.gemini.retry_base_delay,
+                max_delay=config.gemini.retry_max_delay,
+                total_timeout=remaining,
+            )
+            try:
+                result = LLMSummarizer(
+                    client,  # type: ignore[arg-type]
+                    retry_policy=policy,
+                    sleep=self._sleep,
+                    clock=self._clock,
+                ).summarize(processed_data, length=length)
+            except Exception as exc:  # noqa: BLE001 — qualquer falha passa ao próximo
+                reason = describe_llm_failure(exc)
+                logger.warning("Provedor %s falhou (%s): %s", provider, reason, exc)
+                failures.append((provider, reason))
+                last_exc = exc
+                continue
+
+            result["provider"] = provider
+            result["fallback_reason"] = (
+                _format_failures(failures) + f"; respondido por {provider}" if failures else None
+            )
+            return result
+
+        if not config.summarization.use_fallback:
+            if last_exc is not None:
+                raise last_exc
+            raise RuntimeError("Nenhum provedor de IA configurado para o modo generativo.")
+
+        reason = _format_failures(failures) if chain else "nenhum provedor de IA configurado"
+        logger.info("Modo generativo indisponível (%s) — usando extrativo.", reason)
+        result = self._summarize_extractive(processed_data, sentences, length)
+        result["fallback_reason"] = f"{reason}; resumo extrativo usado"
+        return result
+
+
+def _format_failures(failures: list[tuple[str, str]]) -> str:
+    return ", ".join(f"{provider}: {reason}" for provider, reason in failures)
 
 
 # ---------------------------------------------------------------------------

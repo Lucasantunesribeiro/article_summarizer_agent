@@ -29,8 +29,12 @@ class FakeLLMClient:
         failures: Iterable[BaseException] | None = None,
         responder: Callable[[LLMRequest], str] | None = None,
         model_name: str = "fake-llm",
+        provider: str = "fake",
+        max_input_chars: int | None = None,
     ) -> None:
         self.model_name = model_name
+        self.provider = provider
+        self.max_input_chars = max_input_chars
         self._responses = list(responses or [])
         self._failures = list(failures or [])
         self._responder = responder
