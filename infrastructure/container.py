@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from dataclasses import dataclass
 from functools import lru_cache
@@ -26,11 +27,12 @@ from application.handlers.task_handlers import (
     ProcessTaskHandler,
     SubmitSummarizationHandler,
 )
+from application.ports import PipelineRunner
 from config import config
 from domain.entities import AuditLogEntry
 from domain.events import TaskCompleted, TaskFailed, TaskSubmitted
 from infrastructure.auth import AdminBootstrapper, PasswordService
-from infrastructure.pipeline import ArticlePipelineRunner
+from infrastructure.pipeline import LazyPipelineRunner
 from infrastructure.repositories import (
     SqlAlchemyAuditLogRepository,
     SqlAlchemyOutboxRepository,
@@ -48,7 +50,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(slots=True)
 class RuntimeContainer:
-    pipeline_runner: ArticlePipelineRunner
+    pipeline_runner: PipelineRunner
     submit_task_handler: SubmitSummarizationHandler
     process_task_handler: ProcessTaskHandler
     get_task_status_handler: GetTaskStatusHandler
@@ -75,6 +77,11 @@ class AsyncTaskDispatcher:
     def __init__(self, process_task_handler: ProcessTaskHandler) -> None:
         self._process_task_handler = process_task_handler
         self._celery_available = False
+        broker_url = os.getenv("CELERY_BROKER_URL") or os.getenv("RABBITMQ_URL")
+        if not broker_url:
+            logger.info("Celery broker not configured; using thread dispatcher.")
+            return
+
         try:
             from celery_app import celery as celery_app  # noqa: PLC0415
 
@@ -144,7 +151,7 @@ def _build_default_settings() -> dict[str, Any]:
 def build_runtime_container() -> RuntimeContainer:
     event_bus = EventBus()
     cache_backend = create_cache_backend(ttl=config.output.cache_ttl)
-    pipeline_runner = ArticlePipelineRunner(cache_backend=cache_backend)
+    pipeline_runner = LazyPipelineRunner(cache_backend=cache_backend)
 
     task_repository = SqlAlchemyTaskRepository()
     user_repository = SqlAlchemyUserRepository()

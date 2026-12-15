@@ -17,6 +17,12 @@ class RuntimeSettingsApplier:
         self._pipeline_runner = pipeline_runner
         self._rate_limiters = rate_limiters
 
+    def _get_live_runner(self):
+        getter = getattr(self._pipeline_runner, "get_initialized_runner", None)
+        if callable(getter):
+            return getter()
+        return self._pipeline_runner
+
     def apply(self, values: dict[str, Any]) -> None:
         rebuild_scraper_session = False
         rebuild_summarizer = False
@@ -70,18 +76,22 @@ class RuntimeSettingsApplier:
                 config.rate_limit.admin_window_seconds = int(value)
                 rebuild_rate_limiters = True
 
-        if rebuild_scraper_session:
-            self._pipeline_runner.web_scraper.session = (
-                self._pipeline_runner.web_scraper._build_session()
-            )
+        live_runner = self._get_live_runner()
 
-        if rebuild_summarizer:
-            self._pipeline_runner.summarizer = Summarizer()
+        if rebuild_scraper_session and live_runner is not None:
+            live_runner.web_scraper.session = live_runner.web_scraper._build_session()
+
+        if rebuild_summarizer and live_runner is not None:
+            live_runner.summarizer = Summarizer()
 
         if rebuild_cache_backend:
             cache_backend = create_cache_backend(ttl=config.output.cache_ttl)
-            self._pipeline_runner.cache_backend = cache_backend
-            self._pipeline_runner.file_manager.cache_backend = cache_backend
+            setter = getattr(self._pipeline_runner, "set_cache_backend", None)
+            if callable(setter):
+                setter(cache_backend)
+            elif live_runner is not None:
+                live_runner.cache_backend = cache_backend
+                live_runner.file_manager.cache_backend = cache_backend
 
         if rebuild_rate_limiters:
             self._rate_limiters.clear()

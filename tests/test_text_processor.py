@@ -26,6 +26,18 @@ the human mind, such as "learning" and "problem-solving".
 
 
 class TestBasicProcessing:
+    def test_init_does_not_download_nltk_data_at_runtime(self, monkeypatch):
+        def missing_resource(_resource):
+            raise LookupError("missing")
+
+        def fail_download(*_args, **_kwargs):
+            raise AssertionError("TextProcessor should not download NLTK data at runtime")
+
+        monkeypatch.setattr("modules.text_processor.nltk.data.find", missing_resource)
+        monkeypatch.setattr("modules.text_processor.nltk.download", fail_download)
+
+        TextProcessor()
+
     def test_returns_dict(self, processor):
         result = processor.process_text(SAMPLE_EN)
         assert isinstance(result, dict)
