@@ -9,15 +9,14 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import PrivacyPage from './pages/PrivacyPage'
 import { useAuth } from './hooks/useAuth'
+import { Icon } from './components/Icon'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated, loading } = useAuth()
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <span aria-hidden="true" className="material-symbols-outlined text-[32px] animate-spin text-slate-400">
-          refresh
-        </span>
+        <Icon name="refresh" className="text-[32px] animate-spin text-slate-400" />
       </div>
     )
   }

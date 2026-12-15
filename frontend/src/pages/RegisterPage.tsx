@@ -2,6 +2,7 @@ import { useState, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { register } from '../api/auth'
 import { useRefreshAuth } from '../hooks/useAuth'
+import { Icon } from '../components/Icon'
 
 export default function RegisterPage() {
   const [username, setUsername] = useState('')
@@ -54,7 +55,7 @@ export default function RegisterPage() {
       <header className="flex items-center justify-between px-6 py-4 relative z-10">
         <Link to="/" className="flex items-center gap-3">
           <div className="size-8 bg-primary rounded-lg flex items-center justify-center text-white shrink-0">
-            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">auto_awesome</span>
+            <Icon name="auto_awesome" className="text-[18px]" />
           </div>
           <span className="text-slate-900 dark:text-white text-lg font-bold tracking-[-0.015em]">
             Sumarizador.ai
@@ -93,9 +94,7 @@ export default function RegisterPage() {
                   Usuário
                 </label>
                 <div className="relative">
-                  <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none">
-                    person
-                  </span>
+                  <Icon name="person" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none" />
                   <input
                     id="username"
                     type="text"
@@ -118,9 +117,7 @@ export default function RegisterPage() {
                   Senha
                 </label>
                 <div className="relative">
-                  <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none">
-                    lock
-                  </span>
+                  <Icon name="lock" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none" />
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
@@ -137,9 +134,7 @@ export default function RegisterPage() {
                     aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
                   >
-                    <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
-                      {showPassword ? 'visibility_off' : 'visibility'}
-                    </span>
+                    <Icon name={showPassword ? 'visibility_off' : 'visibility'} className="text-[20px]" />
                   </button>
                 </div>
               </div>
@@ -153,9 +148,7 @@ export default function RegisterPage() {
                   Confirmar senha
                 </label>
                 <div className="relative">
-                  <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none">
-                    lock_reset
-                  </span>
+                  <Icon name="lock_reset" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none" />
                   <input
                     id="confirmPassword"
                     type={showPassword ? 'text' : 'password'}
@@ -206,9 +199,7 @@ export default function RegisterPage() {
                   role="alert"
                   className="flex items-start gap-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-4 py-3"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-red-500 text-[18px] shrink-0 mt-0.5">
-                    error
-                  </span>
+                  <Icon name="error" className="text-red-500 text-[18px] shrink-0 mt-0.5" />
                   <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
                 </div>
               )}
@@ -221,9 +212,7 @@ export default function RegisterPage() {
               >
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
-                    <span aria-hidden="true" className="material-symbols-outlined text-[18px] animate-spin">
-                      refresh
-                    </span>
+                    <Icon name="refresh" className="text-[18px] animate-spin" />
                     Criando conta...
                   </span>
                 ) : (
@@ -235,7 +224,7 @@ export default function RegisterPage() {
             {/* JWT badge */}
             <div className="mt-6 flex justify-center">
               <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
-                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">verified_user</span>
+                <Icon name="verified_user" className="text-[16px]" />
                 Autenticação JWT segura
               </span>
             </div>

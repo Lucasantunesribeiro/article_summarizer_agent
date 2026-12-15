@@ -11,6 +11,8 @@ import {
   MAX_UPLOAD_MB,
 } from '../lib/source'
 import { usePolling } from '../hooks/usePolling'
+import { Icon } from '../components/Icon'
+import type { IconName } from '../components/icones'
 
 // ─── Helper ────────────────────────────────────────────────────────────────
 
@@ -42,7 +44,7 @@ function HeroDecorativeCard() {
       <div className="relative bg-white/5 dark:bg-slate-800/50 border border-white/10 dark:border-slate-700/50 rounded-2xl p-6 backdrop-blur-sm shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
           <div className="size-8 bg-primary/20 rounded-lg flex items-center justify-center">
-            <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">description</span>
+            <Icon name="description" className="text-primary text-[18px]" />
           </div>
           <div>
             <div className="h-3 w-32 bg-slate-300/30 dark:bg-slate-600/50 rounded-full" />
@@ -70,7 +72,7 @@ function HeroDecorativeCard() {
             ))}
           </div>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            <span aria-hidden="true" className="material-symbols-outlined text-[14px] align-middle mr-1">schedule</span>
+            <Icon name="schedule" className="text-[14px] align-middle mr-1" />
             1 min leitura
           </span>
         </div>
@@ -80,7 +82,7 @@ function HeroDecorativeCard() {
 }
 
 function HowItWorksSection() {
-  const steps = [
+  const steps: { icon: IconName; title: string; description: string }[] = [
     {
       icon: 'cloud_download',
       title: 'Extração',
@@ -117,9 +119,7 @@ function HowItWorksSection() {
             >
               <div className="relative mb-5">
                 <div className="size-14 bg-primary/10 dark:bg-primary/20 rounded-xl flex items-center justify-center group-hover:bg-primary/20 transition">
-                  <span aria-hidden="true" className="material-symbols-outlined text-primary text-[26px]">
-                    {step.icon}
-                  </span>
+                  <Icon name={step.icon} className="text-primary text-[26px]" />
                 </div>
                 <span className="absolute -top-2 -right-2 size-5 bg-primary rounded-full flex items-center justify-center text-white text-[10px] font-bold">
                   {i + 1}
@@ -159,7 +159,7 @@ function CtaSection({ onScrollToForm }: { onScrollToForm: () => void }) {
               onClick={onScrollToForm}
               className="inline-flex items-center gap-2 px-8 py-4 bg-white text-primary font-bold rounded-xl hover:shadow-xl hover:shadow-black/20 transition-all text-sm"
             >
-              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">rocket_launch</span>
+              <Icon name="rocket_launch" className="text-[18px]" />
               Começar Agora
             </button>
           </div>
@@ -267,9 +267,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                        {icon}
-                      </span>
+                      <Icon name={icon} className="text-[18px]" />
                       {label}
                     </button>
                   ))}
@@ -277,9 +275,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
 
                 {mode === 'url' ? (
                   <div className="relative">
-                    <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none">
-                      link
-                    </span>
+                    <Icon name="link" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none" />
                     <input
                       type="url"
                       value={url}
@@ -295,9 +291,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
                     htmlFor="home-file"
                     className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-background-light dark:bg-slate-900/60 px-4 py-3.5 hover:border-primary/60 focus-within:ring-2 focus-within:ring-primary/40 transition"
                   >
-                    <span aria-hidden="true" className="material-symbols-outlined text-slate-400 text-[22px]">
-                      description
-                    </span>
+                    <Icon name="description" className="text-slate-400 text-[22px]" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm text-slate-900 dark:text-slate-100">
                         {file ? file.name : 'Escolha um PDF, DOCX ou TXT'}
@@ -365,9 +359,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
                     role="alert"
                     className="flex items-center gap-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-3 py-2.5"
                   >
-                    <span aria-hidden="true" className="material-symbols-outlined text-red-500 text-[16px] shrink-0">
-                      error
-                    </span>
+                    <Icon name="error" className="text-red-500 text-[16px] shrink-0" />
                     <p className="text-xs text-red-700 dark:text-red-400">{error}</p>
                   </div>
                 )}
@@ -379,15 +371,13 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
                 >
                   {loading ? (
                     <>
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px] animate-spin">
-                        refresh
-                      </span>
+                      <Icon name="refresh" className="text-[18px] animate-spin" />
                       Processando...
                     </>
                   ) : (
                     <>
                       Resumir Agora
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                      <Icon name="arrow_forward" className="text-[18px]" />
                     </>
                   )}
                 </button>
@@ -396,7 +386,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
 
             {/* Note */}
             <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
-              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">info</span>
+              <Icon name="info" className="text-[14px]" />
               Suporta Medium, Substack, portais de notícias e mais.
             </p>
           </div>
@@ -438,9 +428,7 @@ function ProcessingView({ url, progress, message }: ProcessingViewProps) {
         <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-8 shadow-lg">
           <div className="flex items-center gap-4 mb-6">
             <div className="size-12 bg-primary/10 rounded-xl flex items-center justify-center animate-pulse">
-              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[24px]">
-                auto_awesome
-              </span>
+              <Icon name="auto_awesome" className="text-primary text-[24px]" />
             </div>
             <div>
               <h2 className="font-bold text-slate-900 dark:text-white">Processando artigo...</h2>
@@ -592,9 +580,7 @@ function ResultView({
           {activeTab === 'summary' ? (
             <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-6 shadow-sm">
               <div className="flex items-center gap-3 mb-4">
-                <span aria-hidden="true" className="material-symbols-outlined text-primary text-[22px]">
-                  auto_awesome
-                </span>
+                <Icon name="auto_awesome" className="text-primary text-[22px]" />
                 <h2 className="font-bold text-slate-900 dark:text-white">Visão Executiva</h2>
               </div>
               {summary ? (
@@ -611,9 +597,7 @@ function ResultView({
                         {sentences.map((s, i) => (
                           <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300">
                             <span className="size-5 bg-primary/10 rounded-full flex items-center justify-center shrink-0 mt-0.5">
-                              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[12px]">
-                                check
-                              </span>
+                              <Icon name="check" className="text-primary text-[12px]" />
                             </span>
                             {s}
                           </li>
@@ -643,7 +627,7 @@ function ResultView({
           {/* Export card */}
           <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-5 shadow-sm">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">download</span>
+              <Icon name="download" className="text-primary text-[18px]" />
               Exportar
             </h3>
             <div className="grid grid-cols-3 gap-2">
@@ -653,9 +637,7 @@ function ResultView({
                   onClick={() => handleDownload(taskId, fmt)}
                   className="flex flex-col items-center gap-1.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-700 hover:border-primary/40 hover:bg-primary/5 transition text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-slate-500 dark:text-slate-400">
-                    {fmt === 'json' ? 'data_object' : fmt === 'md' ? 'article' : 'text_snippet'}
-                  </span>
+                  <Icon name={fmt === 'json' ? 'data_object' : fmt === 'md' ? 'article' : 'text_snippet'} className="text-[18px] text-slate-500 dark:text-slate-400" />
                   .{fmt.toUpperCase()}
                 </button>
               ))}
@@ -665,7 +647,7 @@ function ResultView({
           {/* Stats card */}
           <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-5 shadow-sm">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">analytics</span>
+              <Icon name="analytics" className="text-primary text-[18px]" />
               Estatísticas
             </h3>
             <div className="space-y-3">
@@ -702,9 +684,7 @@ function ResultView({
           <div className="relative overflow-hidden rounded-xl bg-primary p-5 shadow-lg">
             <div className="absolute -top-4 -right-4 w-24 h-24 bg-white/10 rounded-full blur-xl pointer-events-none" />
             <div className="relative z-10">
-              <span aria-hidden="true" className="material-symbols-outlined text-white/70 text-[22px] mb-2 block">
-                restart_alt
-              </span>
+              <Icon name="restart_alt" className="text-white/70 text-[22px] mb-2 block" />
               <h3 className="text-sm font-bold text-white mb-1">Nova consulta</h3>
               <p className="text-xs text-white/70 mb-4">
                 Resuma outro artigo a partir do início.
@@ -713,7 +693,7 @@ function ResultView({
                 onClick={onNewQuery}
                 className="w-full flex items-center justify-center gap-1.5 h-9 bg-white text-primary rounded-lg text-xs font-bold hover:bg-white/90 transition"
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">add</span>
+                <Icon name="add" className="text-[16px]" />
                 Novo Resumo
               </button>
             </div>
