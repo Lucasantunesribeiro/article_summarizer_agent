@@ -47,6 +47,8 @@ from modules.retry import (
 
 logger = logging.getLogger(__name__)
 
+SECTION_HEADINGS = ("h2", "h3", "h4", "h5", "h6")
+
 # ---------------------------------------------------------------------------
 # SSRF Protection
 # ---------------------------------------------------------------------------
@@ -614,6 +616,10 @@ class WebScraper:
 
     def _extract_content(self, soup: BeautifulSoup, url: str) -> dict:
         """Try multiple extraction strategies from most to least specific."""
+        # O título é lido antes da limpeza: em muitos sites (Wikipédia inclusive)
+        # o <h1> fica dentro do <header>, que a limpeza remove, e o título caía
+        # no <title> da aba ("Fotossíntese – Wikipédia, a enciclopédia livre").
+        title = self._extract_title(soup)
         self._remove_unwanted_elements(soup)
         html = str(soup)
 
@@ -637,7 +643,7 @@ class WebScraper:
             method = "full_text_fallback"
 
         return {
-            "title": self._extract_title(soup),
+            "title": title,
             "author": self._extract_author(soup),
             "publish_date": self._extract_publish_date(soup),
             "description": self._extract_description(soup),
@@ -667,6 +673,12 @@ class WebScraper:
     def _extract_semantic_content(self, soup: BeautifulSoup) -> str:
         for selector in CONTENT_SELECTORS:
             elements = soup.select(selector)
+            # Títulos de seção não têm ponto final e grudavam na frase seguinte
+            # ("... profunda A aprendizagem de máquina reúne ..."), virando parte
+            # de uma frase do resumo.
+            for element in elements:
+                for heading in element.find_all(SECTION_HEADINGS):
+                    heading.decompose()
             parts = [
                 el.get_text(separator=" ", strip=True)
                 for el in elements

@@ -156,6 +156,8 @@ class TestNumbersSurviveNormalization:
             ("Custa 3,5 mil ou 1.000 reais", "Custa 3,5 mil ou 1.000 reais"),
             ("às 10:30 , veja https://x.org", "às 10:30, veja https://x.org"),
             ("fim . Começo", "fim. Começo"),
+            ("Inteligência artificial ( IA ) é", "Inteligência artificial (IA) é"),
+            ("As of 2026 [ update ] the", "As of 2026 [update] the"),
         ],
     )
     def test_normalize_keeps_numbers_whole(self, processor, raw, expected):

@@ -382,6 +382,9 @@ UNWANTED_SELECTORS: list[str] = [
     ".printfooter",
     "figcaption",
     ".thumbcaption",
+    # Marcas de manutenção ("[update]", "[citation needed]") que o próprio
+    # wiki esconde na impressão.
+    ".noprint",
 ]
 
 # Supported ISO 639-1 language codes

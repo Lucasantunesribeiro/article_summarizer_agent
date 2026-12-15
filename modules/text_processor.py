@@ -247,6 +247,10 @@ class TextProcessor:
         text = re.sub(r"([.!?])\s+", r"\1 ", text)
         text = re.sub(r"([,;])(?!\d)\s*", r"\1 ", text)
         text = re.sub(r"(:)(?![\d/])\s*", r"\1 ", text)
+        # A extração junta trechos com espaço, e "(<abbr>IA</abbr>)" virava
+        # "( IA )".
+        text = re.sub(r"([(\[])\s+", r"\1", text)
+        text = re.sub(r"\s+([)\]])", r"\1", text)
 
         # Ensure sentences end with proper spacing
         text = re.sub(r"([.!?])([A-Z])", r"\1 \2", text)
