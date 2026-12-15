@@ -395,8 +395,9 @@ interface ResultViewProps {
   taskId: string
   url: string
   summary: string | null
-  filesCreated: Record<string, string> | undefined
   statistics: Record<string, unknown> | undefined
+  methodUsed: string | undefined
+  executionTime: number | undefined
   onNewQuery: () => void
 }
 
@@ -404,13 +405,18 @@ function ResultView({
   taskId,
   url,
   summary,
-  filesCreated: _filesCreated,
   statistics,
+  methodUsed,
+  executionTime,
   onNewQuery,
 }: ResultViewProps) {
   const [activeTab, setActiveTab] = useState<'summary' | 'original'>('summary')
 
   const wordCount = countWords(summary)
+  const modelUsed = typeof statistics?.model_used === 'string' ? statistics.model_used : null
+  const fallbackReason =
+    typeof statistics?.fallback_reason === 'string' ? statistics.fallback_reason : null
+  const isGenerative = methodUsed === 'generative'
   const readingTime = estimateReadingTime(summary)
 
   // Split summary into sentences for key findings bullets
@@ -441,7 +447,20 @@ function ResultView({
               <span className="size-1.5 bg-emerald-500 rounded-full" />
               Concluído
             </span>
+            {modelUsed && (
+              <span
+                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary font-medium"
+                title={isGenerative ? 'Resumo gerado por IA' : 'Resumo extrativo (frases do próprio texto)'}
+              >
+                {isGenerative ? 'IA' : 'Extrativo'} · {modelUsed}
+              </span>
+            )}
           </div>
+          {fallbackReason && (
+            <p role="status" className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+              Aviso: {fallbackReason}.
+            </p>
+          )}
           <h1 className="text-xl font-bold text-slate-900 dark:text-white truncate max-w-xl">
             {url}
           </h1>
@@ -570,19 +589,19 @@ function ResultView({
                 <span className="text-slate-500 dark:text-slate-400">Palavras no resumo</span>
                 <span className="font-medium text-slate-900 dark:text-white">{wordCount}</span>
               </div>
-              {statistics && typeof statistics.sentence_count === 'number' && (
+              {statistics && typeof statistics.sentences_selected === 'number' && (
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500 dark:text-slate-400">Frases extraídas</span>
                   <span className="font-medium text-slate-900 dark:text-white">
-                    {statistics.sentence_count as number}
+                    {statistics.sentences_selected as number}
                   </span>
                 </div>
               )}
-              {statistics && typeof statistics.execution_time === 'number' && (
+              {typeof executionTime === 'number' && executionTime > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500 dark:text-slate-400">Tempo de execução</span>
                   <span className="font-medium text-slate-900 dark:text-white">
-                    {(statistics.execution_time as number).toFixed(2)}s
+                    {executionTime.toFixed(2)}s
                   </span>
                 </div>
               )}
@@ -686,7 +705,7 @@ export default function HomePage() {
   const [submittedUrl, setSubmittedUrl] = useState<string>('')
 
   const isPolling = activeTaskId !== null
-  const { data } = usePolling(activeTaskId, isPolling)
+  const { data, pollError } = usePolling(activeTaskId, isPolling)
 
   const task = data?.task
   const isDone = task?.status === 'done'
@@ -706,6 +725,10 @@ export default function HomePage() {
 
   if (!activeTaskId) {
     return <LandingView onTaskSubmitted={handleTaskSubmitted} />
+  }
+
+  if (pollError) {
+    return <ErrorView error={pollError} url={submittedUrl} onRetry={handleNewQuery} />
   }
 
   if (isProcessing || (!task && isPolling)) {
@@ -734,8 +757,9 @@ export default function HomePage() {
         taskId={activeTaskId}
         url={submittedUrl || task.url}
         summary={task.result?.summary ?? task.summary}
-        filesCreated={task.result?.files_created}
         statistics={task.result?.statistics}
+        methodUsed={task.result?.method_used}
+        executionTime={task.result?.execution_time}
         onNewQuery={handleNewQuery}
       />
     )
