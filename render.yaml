@@ -15,7 +15,8 @@ services:
     plan: free
     buildCommand: "./render-build.sh"
     startCommand: "bash ./render-start.sh"
-    healthCheckPath: /health
+    # Liveness sem banco: não acorda o Postgres a cada checagem.
+    healthCheckPath: /health/live
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.0"

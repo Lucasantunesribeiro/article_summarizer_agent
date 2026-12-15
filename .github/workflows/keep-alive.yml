@@ -1,0 +1,44 @@
+# Mantém a demo gratuita do Render acordada em horário comercial do Brasil.
+#
+# O plano free do Render desliga o serviço após 15 min sem tráfego e o
+# próximo acesso espera ~50 s (cold start). Um ping a cada 14 min, de segunda
+# a sexta das 08h às 20h (BRT = UTC-3, sem horário de verão), evita isso para
+# quem abre a demo nesse período. O ping usa /health/live, que não toca o
+# banco, para não gastar as horas de computação do Postgres gratuito.
+#
+# Orçamento: o Render dá 750 h/mês de instância gratuita. Mesmo acordado 24/7
+# um serviço gasta ~744 h; com pings só em horário comercial o uso fica bem
+# abaixo disso. Em repositório público os minutos do Actions são gratuitos.
+#
+# Observações:
+# - O cron do GitHub pode atrasar alguns minutos em horários de pico.
+# - O GitHub desativa workflows agendados após 60 dias sem atividade no
+#   repositório; basta reativar na aba Actions.
+name: Keep-alive da demo
+
+on:
+  schedule:
+    - cron: "*/14 11-22 * * 1-5"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping /health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping
+        env:
+          DEMO_URL: https://article-summarizer-agent.onrender.com/health/live
+        run: |
+          # --retry cobre o cold start: o primeiro pedido pode levar ~50 s.
+          curl --fail --silent --show-error --max-time 90 \
+            --retry 3 --retry-delay 20 --retry-all-errors \
+            -o /dev/null -w "HTTP %{http_code} em %{time_total}s\n" \
+            "$DEMO_URL"

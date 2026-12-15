@@ -337,6 +337,16 @@ def metrics():
     )
 
 
+@api_bp.get("/health/live")
+def health_live():
+    """Liveness: só confirma que o processo responde, sem tocar banco ou Redis.
+
+    Usado pelo health check do Render e pelo keep-alive: assim os pings não
+    acordam o Postgres gratuito (Neon cobra horas de computação ativa).
+    """
+    return jsonify({"status": "ok"}), 200
+
+
 @api_bp.get("/health")
 def health():
     checks = {"agent": True}

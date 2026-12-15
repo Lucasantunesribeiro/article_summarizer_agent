@@ -49,6 +49,18 @@ class TestHealthEndpoint:
         assert data["llm_providers"] == ["groq"]
         assert fake_key not in response.get_data(as_text=True)
 
+    def test_liveness_does_not_touch_database(self, client, monkeypatch):
+        import database
+
+        def _boom():
+            raise AssertionError("liveness não deve consultar o banco")
+
+        monkeypatch.setattr(database, "init_db", _boom)
+        response = client.get("/health/live")
+
+        assert response.status_code == 200
+        assert response.get_json() == {"status": "ok"}
+
 
 class TestAuthEndpoints:
     def test_login_returns_tokens_for_seeded_admin(self, client):
