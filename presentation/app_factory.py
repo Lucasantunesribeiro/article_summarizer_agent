@@ -146,8 +146,9 @@ def create_app() -> Flask:
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self'; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; "
+            "style-src 'self' 'unsafe-inline'; "
+            # Fontes servidas pelo próprio app (Inter e ícones no build do SPA).
+            "font-src 'self'; "
             "img-src 'self' data:; "
             "connect-src 'self';"
         )

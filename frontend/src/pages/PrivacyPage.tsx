@@ -132,8 +132,8 @@ export default function PrivacyPage() {
               deve sair daqui, use o modo extrativo.
             </li>
             <li>
-              <strong>Fontes da página:</strong> vêm do Google Fonts, então seu navegador se conecta ao
-              Google para baixá-las.
+              <strong>Fontes e ícones da página:</strong> ficam no nosso servidor. Abrir o site não
+              conecta seu navegador a nenhum outro serviço.
             </li>
           </ul>
         </Topic>
