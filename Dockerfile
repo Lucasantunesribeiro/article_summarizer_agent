@@ -44,10 +44,13 @@ EXPOSE 8080
 ENV WEB_CONCURRENCY=2
 
 # Use Gunicorn for production; PORT is set by Cloud Run automatically
+# Log de acesso sem IP, navegador, referer nem query string: hora, método,
+# rota, status, bytes e duração bastam para operar (ver /privacidade).
 CMD ["gunicorn", \
      "--bind", "0.0.0.0:8080", \
      "--threads", "4", \
      "--timeout", "120", \
      "--access-logfile", "-", \
+     "--access-logformat", "%(t)s \"%(m)s %(U)s\" %(s)s %(b)s %(M)sms", \
      "--error-logfile", "-", \
      "app:app"]

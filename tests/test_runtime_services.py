@@ -105,3 +105,30 @@ class TestRuntimeSettingsApplier:
         assert pipeline_runner.cache_backend == {"ttl": 120}
         assert pipeline_runner.file_manager.cache_backend == {"ttl": 120}
         assert isinstance(rate_limiters["admin"], InMemoryRateLimiter)
+
+
+class TestInMemoryRateLimiter:
+    def test_esquece_ip_parado_depois_de_duas_janelas(self, monkeypatch):
+        agora = [1000.0]
+        monkeypatch.setattr("modules.rate_limiter.time.time", lambda: agora[0])
+        limiter = InMemoryRateLimiter(max_requests=2, window_seconds=60)
+
+        assert limiter.is_allowed("203.0.113.7")
+        agora[0] += 61
+        assert limiter.is_allowed("198.51.100.1")  # dispara a varredura
+        agora[0] += 61
+        assert limiter.is_allowed("198.51.100.1")
+
+        assert "203.0.113.7" not in limiter._windows
+
+    def test_continua_bloqueando_dentro_da_janela(self, monkeypatch):
+        agora = [1000.0]
+        monkeypatch.setattr("modules.rate_limiter.time.time", lambda: agora[0])
+        limiter = InMemoryRateLimiter(max_requests=2, window_seconds=60)
+
+        assert limiter.is_allowed("203.0.113.7")
+        assert limiter.is_allowed("203.0.113.7")
+        agora[0] += 30
+        assert not limiter.is_allowed("203.0.113.7")
+        agora[0] += 31
+        assert limiter.is_allowed("203.0.113.7")

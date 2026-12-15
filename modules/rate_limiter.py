@@ -44,10 +44,26 @@ class InMemoryRateLimiter(RateLimiter):
         self._window = window_seconds
         self._windows: dict[str, list] = defaultdict(list)
         self._lock = Lock()
+        self._last_sweep = time.time()
+
+    def _sweep(self, now: float) -> None:
+        """Apaga os IPs sem pedido na janela atual.
+
+        Sem isso, cada IP que já passou ficava no dicionário até o processo
+        reiniciar: memória crescendo sem limite e IP guardado por mais tempo
+        do que o rate limit precisa. Com a varredura a cada janela, um IP
+        some em no máximo duas janelas depois do último pedido.
+        """
+        stale = [ip for ip, ts in self._windows.items() if not ts or now - ts[-1] >= self._window]
+        for ip in stale:
+            del self._windows[ip]
+        self._last_sweep = now
 
     def is_allowed(self, ip: str) -> bool:
         now = time.time()
         with self._lock:
+            if now - self._last_sweep >= self._window:
+                self._sweep(now)
             ts = self._windows[ip]
             self._windows[ip] = [t for t in ts if now - t < self._window]
             if len(self._windows[ip]) >= self._max:
