@@ -123,6 +123,31 @@ function MethodToggle({
   )
 }
 
+// ─── Non-admin state ──────────────────────────────────────────────────────────
+
+function AdminOnlyView() {
+  return (
+    <div className="max-w-[1200px] mx-auto px-6 py-20 flex flex-col items-center text-center">
+      <div className="size-14 bg-slate-100 dark:bg-slate-800 rounded-xl flex items-center justify-center mb-4">
+        <span aria-hidden="true" className="material-symbols-outlined text-slate-400 text-[28px]">lock</span>
+      </div>
+      <h1 className="text-2xl font-black text-slate-900 dark:text-white mb-2">
+        Área do administrador
+      </h1>
+      <p className="text-slate-500 dark:text-slate-400 mb-6 max-w-sm">
+        As configurações do sistema só podem ser vistas e alteradas por administradores.
+      </p>
+      <Link
+        to="/"
+        className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-xl text-sm font-bold hover:opacity-90 transition"
+      >
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_back</span>
+        Voltar ao início
+      </Link>
+    </div>
+  )
+}
+
 // ─── Not authenticated state ──────────────────────────────────────────────────
 
 function NotAuthenticatedView() {
@@ -160,7 +185,7 @@ export default function SettingsPage() {
   const { data: settings, isLoading: loadingSettings } = useQuery({
     queryKey: ['settings'],
     queryFn: getSettings,
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && isAdmin,
   })
 
   const updateMutation = useMutation({
@@ -206,6 +231,9 @@ export default function SettingsPage() {
 
   if (!isAuthenticated) {
     return <NotAuthenticatedView />
+  }
+  if (!isAdmin) {
+    return <AdminOnlyView />
   }
 
   const sidebarItems: SidebarItem[] = [

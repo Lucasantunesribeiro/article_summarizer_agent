@@ -287,6 +287,9 @@ class TestSettingsEndpoints:
         assert data["settings"]["scraping.timeout"] == 45
         assert data["settings"]["rate_limit.polling.max_requests"] == 25
 
+    def test_non_admin_cannot_read_settings(self, client, viewer_headers):
+        assert client.get("/api/settings", headers=viewer_headers).status_code == 403
+
     def test_non_admin_cannot_update_settings(self, client, viewer_headers):
         response = client.put(
             "/api/settings",

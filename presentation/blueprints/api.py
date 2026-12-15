@@ -278,6 +278,10 @@ def api_rotate_secret():
 @api_bp.get("/api/settings")
 @jwt_required()
 def api_get_settings():
+    # Limites de uso e de scraping são detalhe de operação: só o admin lê.
+    user = get_authenticated_user()
+    if not user or not user.can_manage_system():
+        return jsonify({"success": False, "error": "Forbidden."}), 403
     return jsonify(
         {
             "success": True,

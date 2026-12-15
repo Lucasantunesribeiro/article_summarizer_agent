@@ -101,6 +101,7 @@ class TestGuestSession:
         client.post("/api/auth/guest")
         csrf = client.get_cookie("csrf_access_token").value
         headers = {"X-CSRF-TOKEN": csrf}
+        assert client.get("/api/settings").status_code == 403
         assert client.put("/api/settings", json={}, headers=headers).status_code == 403
         assert client.post("/api/limpar-cache", headers=headers).status_code == 403
 
