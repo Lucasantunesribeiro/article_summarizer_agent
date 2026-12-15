@@ -267,7 +267,6 @@ article_summarizer_agent/
 ├── config.py               # Centralised configuration singleton
 ├── requirements.txt        # Python dependencies
 ├── Procfile                # Render/Heroku process declaration
-├── runtime.txt             # Python version pin
 ├── SECURITY.md             # Security policy and threat model
 ├── modules/
 │   ├── __init__.py

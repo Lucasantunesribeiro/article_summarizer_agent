@@ -66,10 +66,8 @@ source = ["application", "domain", "infrastructure", "modules", "presentation", 
 omit = [
     "tests/*",
     ".venv/*",
-    "setup.py",
     # Require real network/browser — not testable offline in CI
     "modules/web_scraper.py",
-    "modules/selenium_scraper.py",
     # Pure file I/O — requires temp filesystem fixtures; covered by integration tests
     "modules/file_manager.py",
     # Requires real Gemini API key; mocked at the Summarizer level in unit tests

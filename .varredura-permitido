@@ -1,0 +1,4 @@
+# Senha fixa do admin de teste no banco efêmero do CI (mesma de tests/conftest.py).
+.github/workflows/ci.yml:senha
+# Referência a segredo do Secret Manager (nome:versão), não o valor.
+docs/deployment.md:token de acesso
