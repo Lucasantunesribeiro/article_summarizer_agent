@@ -20,7 +20,7 @@ PyJWT>=2.15.0
 gunicorn>=21.2.0
 
 # AI summarisation (Gemini)
-google-genai>=1.0.0
+google-genai>=1.0.0,<4
 
 # Database
 sqlalchemy>=2.0

@@ -29,15 +29,26 @@ try:
 except ImportError:  # pragma: no cover - depende do ambiente
     _GENAI_AVAILABLE = False
 
-try:
-    import httpx
 
-    _HTTPX_TRANSIENT: tuple[type[BaseException], ...] = (
-        httpx.TimeoutException,
-        httpx.TransportError,
-    )
-except ImportError:  # pragma: no cover
-    _HTTPX_TRANSIENT = ()
+def _transport_errors() -> tuple[type[BaseException], ...]:
+    """Erros de rede do transporte do google-genai.
+
+    Até a 1.x o SDK usa ``httpx``; a partir da 3.x usa ``httpx2`` (fork em outro
+    namespace, cujas classes não herdam das do httpx) e o httpx vira extra
+    opcional. Aceita os dois para timeout e queda de conexão continuarem
+    temporários (re-tentados) em qualquer versão.
+    """
+    found: list[type[BaseException]] = []
+    for name in ("httpx", "httpx2"):
+        try:
+            module = __import__(name)
+        except ImportError:
+            continue
+        found.extend((module.TimeoutException, module.TransportError))
+    return tuple(found)
+
+
+_HTTPX_TRANSIENT = _transport_errors()
 
 
 def _retry_after_from(exc: Any) -> float | None:
