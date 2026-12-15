@@ -62,6 +62,29 @@ class TestHealthEndpoint:
         assert response.get_json() == {"status": "ok"}
 
 
+class TestMetricsEndpoint:
+    def test_open_in_debug_without_token(self, client, monkeypatch):
+        monkeypatch.delenv("METRICS_TOKEN", raising=False)
+        monkeypatch.setenv("FLASK_DEBUG", "true")
+
+        assert client.get("/metrics").status_code in (200, 501)
+
+    def test_hidden_in_production_without_token(self, client, monkeypatch):
+        monkeypatch.delenv("METRICS_TOKEN", raising=False)
+        monkeypatch.setenv("FLASK_DEBUG", "false")
+
+        assert client.get("/metrics").status_code == 404
+
+    def test_requires_bearer_when_token_set(self, client, monkeypatch):
+        monkeypatch.setenv("METRICS_TOKEN", "valor-de-teste-metrics")
+
+        assert client.get("/metrics").status_code == 401
+        wrong = {"Authorization": "Bearer errado"}
+        assert client.get("/metrics", headers=wrong).status_code == 401
+        right = {"Authorization": "Bearer valor-de-teste-metrics"}
+        assert client.get("/metrics", headers=right).status_code in (200, 501)
+
+
 class TestAuthEndpoints:
     def test_login_returns_tokens_for_seeded_admin(self, client):
         response = client.post(

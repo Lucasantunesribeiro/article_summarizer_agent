@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 
 from flask import Blueprint, Response, current_app, jsonify, request, send_file
@@ -319,15 +320,32 @@ def api_test_settings():
     )
 
 
-_METRICS_TOKEN = os.getenv("METRICS_TOKEN")
+def _metrics_access_error():
+    """Decide se o pedido pode ler /metrics; devolve a resposta de erro ou None.
+
+    - Com METRICS_TOKEN definido: exige ``Authorization: Bearer <valor>``,
+      comparado em tempo constante.
+    - Sem METRICS_TOKEN: aberto só em desenvolvimento (FLASK_DEBUG=true, como
+      no docker compose com Prometheus). Em produção responde 404, para não
+      expor métricas internas na demo pública.
+    """
+    expected = os.getenv("METRICS_TOKEN", "")
+    if expected:
+        auth = request.headers.get("Authorization", "")
+        provided = auth[7:] if auth.startswith("Bearer ") else ""
+        if not hmac.compare_digest(provided.encode(), expected.encode()):
+            return jsonify({"error": "unauthorized"}), 401
+        return None
+    if os.getenv("FLASK_DEBUG", "false").lower() == "true":
+        return None
+    return jsonify({"error": "Not found"}), 404
 
 
 @api_bp.get("/metrics")
 def metrics():
-    if _METRICS_TOKEN:
-        auth = request.headers.get("Authorization", "")
-        if not auth.startswith("Bearer ") or auth[7:] != _METRICS_TOKEN:
-            return jsonify({"error": "unauthorized"}), 401
+    denied = _metrics_access_error()
+    if denied is not None:
+        return denied
     prometheus = current_app.extensions.get("prometheus")  # type: ignore[name-defined]
     if not prometheus:
         return Response("prometheus_client not installed", status=501, mimetype="text/plain")
