@@ -113,8 +113,8 @@ class TestStaleTaskReaper:
         done.mark_completed({"summary": "ok", "statistics": {}, "method_used": "extractive"})
         repo.add(done)
 
-        from application.handlers.task_handlers import FailTaskHandler
         from application.event_bus import EventBus
+        from application.handlers.task_handlers import FailTaskHandler
 
         reaped = reap_stale_tasks(repo, FailTaskHandler(repo, EventBus()))
 
