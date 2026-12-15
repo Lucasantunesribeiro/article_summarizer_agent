@@ -95,7 +95,10 @@ class TestAuthEndpoints:
         assert data["success"] is True
         assert data["user"]["role"] == "admin"
         assert data["access_token"]
-        assert response.headers.getlist("Set-Cookie")
+        assert "refresh_token" not in data
+        cookies = response.headers.getlist("Set-Cookie")
+        refresh_cookie = next(c for c in cookies if c.startswith("refresh_token_cookie="))
+        assert "HttpOnly" in refresh_cookie
 
     def test_login_rejects_invalid_credentials(self, client):
         response = client.post(

@@ -56,11 +56,13 @@ def api_login():
         return jsonify({"success": False, "error": "Invalid credentials."}), 401
 
     access_token, refresh_token = _build_tokens(user)
+    # O refresh (30 dias) vai só no cookie HttpOnly: no corpo, um script
+    # injetado na página poderia lê-lo e usá-lo fora do site. O token de
+    # acesso (24 h) segue no corpo para quem usa a API com Bearer.
     response = jsonify(
         {
             "success": True,
             "access_token": access_token,
-            "refresh_token": refresh_token,
             "user": {"id": user.id, "username": user.username, "role": user.role.value},
         }
     )
