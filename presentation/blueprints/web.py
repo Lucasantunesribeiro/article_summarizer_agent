@@ -54,4 +54,10 @@ def react_fallback(path: str):
     """
     if path.startswith("api/") or path.startswith("auth/"):
         abort(404)
+    # Arquivos da raiz do build (robots.txt, favicon.svg), copiados pelo Vite
+    # de frontend/public. Sem isso o navegador recebia o index.html no lugar
+    # deles. Só o nível de cima: send_from_directory recusa "..".
+    dist = Path(current_app.static_folder) / "dist"
+    if "/" not in path and path != "index.html" and (dist / path).is_file():
+        return send_from_directory(str(dist), path)
     return _serve_spa()

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import asdict
+from datetime import datetime, timedelta
 from math import ceil
 from uuid import uuid4
 
 from application.commands import CompleteTaskCommand, FailTaskCommand, SubmitSummarizationCommand
 from application.event_bus import EventBus
+from application.exports import TaskExport, build_task_export
 from application.ports import PipelineRunner
 from application.queries import (
     GetSystemStatusQuery,
@@ -16,13 +20,68 @@ from application.queries import (
     GetTaskStatusQuery,
     ListTaskHistoryQuery,
 )
-from domain.entities import SummarizationTask
+from domain.entities import DEMO_OWNER_ID, SummarizationTask
 from domain.events import TaskCompleted, TaskFailed, TaskSubmitted
 from domain.repositories import SettingsRepository, TaskRepository
+
+logger = logging.getLogger(__name__)
+
+STALE_TASK_MESSAGE = (
+    "Tarefa interrompida: o servidor reiniciou ou demorou demais. Envie o pedido de novo."
+)
+
+
+def stale_task_age_seconds() -> int:
+    """Idade a partir da qual uma tarefa não terminada é considerada órfã."""
+    return max(60, int(os.getenv("TASK_STALE_SECONDS", "600")))
+
+
+def is_stale(task: SummarizationTask, *, now: datetime | None = None) -> bool:
+    if task.status.value not in ("queued", "processing"):
+        return False
+    now = now or datetime.utcnow()
+    return now - task.created_at > timedelta(seconds=stale_task_age_seconds())
+
+
+def reap_stale_tasks(
+    task_repository: TaskRepository,
+    fail_task_handler: FailTaskHandler,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Marca como falhas as tarefas órfãs (thread morta num reinício, por exemplo).
+
+    Sem isso a tarefa fica "processando" para sempre e o frontend consulta sem fim.
+    """
+    now = now or datetime.utcnow()
+    cutoff = now - timedelta(seconds=stale_task_age_seconds())
+    try:
+        stale = task_repository.list_unfinished(cutoff)
+    except Exception as exc:
+        logger.warning("Could not list stale tasks: %s", exc)
+        return 0
+    reaped = 0
+    for task in stale:
+        try:
+            fail_task_handler.handle(FailTaskCommand(task_id=task.id, error=STALE_TASK_MESSAGE))
+            reaped += 1
+        except Exception as exc:
+            logger.warning("Could not reap stale task %s: %s", task.id, exc)
+    if reaped:
+        logger.info("Marked %d stale task(s) as failed.", reaped)
+    return reaped
+
+
+# Campos internos que não vão para o cliente: o id do dono, a chave de
+# idempotência (hash) e os caminhos de disco dos arquivos gerados.
+_PRIVATE_TASK_FIELDS = ("owner_id", "idempotency_key", "files_created")
 
 
 def serialize_task(task: SummarizationTask) -> dict:
     data = asdict(task)
+    for name in _PRIVATE_TASK_FIELDS:
+        data.pop(name, None)
+    data["is_example"] = task.owner_id == DEMO_OWNER_ID
     data["status"] = task.status.value
     data["created_at"] = task.created_at.isoformat()
     data["finished_at"] = task.finished_at.isoformat() if task.finished_at else None
@@ -32,7 +91,6 @@ def serialize_task(task: SummarizationTask) -> dict:
             "statistics": task.statistics or {},
             "method_used": task.method_used or "",
             "execution_time": task.execution_time or 0,
-            "files_created": task.files_created or {},
         }
     return data
 
@@ -53,7 +111,10 @@ class SubmitSummarizationHandler:
 
         idempotency_key = None
         if command.idempotency_key:
-            idempotency_key = hashlib.sha256(command.idempotency_key.encode()).hexdigest()[:64]
+            # O dono entra no hash: a mesma chave enviada por outra pessoa não
+            # devolve a tarefa (e a URL) de quem usou a chave primeiro.
+            scoped_key = f"{command.owner_id or ''}:{command.idempotency_key}"
+            idempotency_key = hashlib.sha256(scoped_key.encode()).hexdigest()[:64]
             existing = self._task_repository.get_by_idempotency_key(idempotency_key)
             if existing and existing.status.value != "failed":
                 return existing
@@ -65,6 +126,7 @@ class SubmitSummarizationHandler:
             length=command.length,
             message="Queued...",
             idempotency_key=idempotency_key,
+            owner_id=command.owner_id,
         )
         self._task_repository.add(task)
         if self._outbox_repository is not None:
@@ -80,7 +142,6 @@ class SubmitSummarizationHandler:
                         "url": task.url,
                         "method": task.method,
                         "length": task.length,
-                        "client_ip": command.client_ip,
                     },
                 )
                 self._outbox_repository.add(outbox_entry)
@@ -94,7 +155,8 @@ class SubmitSummarizationHandler:
                     "url": task.url,
                     "method": task.method,
                     "length": task.length,
-                    "client_ip": command.client_ip,
+                    # Texto do upload: só no evento em memória, nunca na outbox.
+                    "document": command.document,
                 },
             )
         )
@@ -112,7 +174,14 @@ class ProcessTaskHandler:
         self._pipeline_runner = pipeline_runner
         self._event_bus = event_bus
 
-    def handle(self, task_id: str, url: str, method: str, length: str) -> dict:
+    def handle(
+        self,
+        task_id: str,
+        url: str,
+        method: str,
+        length: str,
+        document: dict | None = None,
+    ) -> dict:
         try:
             from modules.metrics import ACTIVE_TASKS
 
@@ -132,7 +201,7 @@ class ProcessTaskHandler:
         task.mark_processing()
         self._task_repository.update(task)
         try:
-            result = self._pipeline_runner.run(url, method=method, length=length)
+            result = self._pipeline_runner.run(url, method=method, length=length, document=document)
             if result.get("success"):
                 completed = CompleteTaskCommand(task_id=task_id, result=result)
                 return CompleteTaskHandler(self._task_repository, self._event_bus).handle(completed)
@@ -215,11 +284,24 @@ class FailTaskHandler:
 
 
 class GetTaskStatusHandler:
-    def __init__(self, task_repository: TaskRepository) -> None:
+    def __init__(
+        self,
+        task_repository: TaskRepository,
+        fail_task_handler: FailTaskHandler | None = None,
+    ) -> None:
         self._task_repository = task_repository
+        self._fail_task_handler = fail_task_handler
 
     def handle(self, query: GetTaskStatusQuery) -> dict | None:
         task = self._task_repository.get(query.task_id)
+        if task and self._fail_task_handler is not None and is_stale(task):
+            try:
+                self._fail_task_handler.handle(
+                    FailTaskCommand(task_id=task.id, error=STALE_TASK_MESSAGE)
+                )
+                task = self._task_repository.get(query.task_id)
+            except Exception as exc:
+                logger.warning("Could not fail stale task %s: %s", task.id, exc)
         return serialize_task(task) if task else None
 
 
@@ -227,12 +309,11 @@ class GetTaskDownloadHandler:
     def __init__(self, task_repository: TaskRepository) -> None:
         self._task_repository = task_repository
 
-    def handle(self, query: GetTaskDownloadQuery) -> str | None:
+    def handle(self, query: GetTaskDownloadQuery) -> TaskExport | None:
         task = self._task_repository.get(query.task_id)
-        if not task or not task.files_created:
+        if not task:
             return None
-        path = task.files_created.get(query.fmt)
-        return str(path) if path else None
+        return build_task_export(task, query.fmt)
 
 
 class ListTaskHistoryHandler:
@@ -244,6 +325,7 @@ class ListTaskHistoryHandler:
             page=query.page,
             per_page=query.per_page,
             statuses=("done", "failed", "error"),
+            owner_ids=query.owner_ids,
         )
         total_pages = max(1, ceil(total / query.per_page)) if query.per_page else 1
         return {
@@ -260,7 +342,7 @@ class GetTaskStatisticsHandler:
         self._task_repository = task_repository
 
     def handle(self, query: GetTaskStatisticsQuery) -> dict:
-        return self._task_repository.get_statistics()
+        return self._task_repository.get_statistics(owner_ids=query.owner_ids)
 
 
 class GetSystemStatusHandler:

@@ -4,6 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { listHistory, getStats } from '../api/history'
 import { useAuth } from '../hooks/useAuth'
 import type { Task } from '../api/tasks'
+import { describeSource } from '../lib/source'
+import { Icon } from '../components/Icon'
+import type { IconName } from '../components/icones'
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -73,7 +76,7 @@ function StatCard({
   value,
   colorClass,
 }: {
-  icon: string
+  icon: IconName
   label: string
   value: string | number
   colorClass: string
@@ -82,7 +85,7 @@ function StatCard({
     <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-5 shadow-sm">
       <div className="flex items-center gap-3">
         <div className={`size-10 rounded-xl flex items-center justify-center ${colorClass}`}>
-          <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{icon}</span>
+          <Icon name={icon} className="text-[20px]" />
         </div>
         <div>
           <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
@@ -101,7 +104,7 @@ function EmptyState() {
       <td colSpan={4}>
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <div className="size-14 bg-slate-100 dark:bg-slate-800 rounded-xl flex items-center justify-center mb-4">
-            <span aria-hidden="true" className="material-symbols-outlined text-slate-400 text-[28px]">description</span>
+            <Icon name="description" className="text-slate-400 text-[28px]" />
           </div>
           <p className="font-semibold text-slate-900 dark:text-white mb-1">Nenhum resumo ainda</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -138,12 +141,19 @@ function TaskRow({ task }: { task: Task }) {
       </td>
       {/* URL */}
       <td className="px-4 py-3.5 max-w-xs">
-        <p
-          className="text-sm text-slate-700 dark:text-slate-300 truncate"
-          title={task.url}
-        >
-          {task.url}
-        </p>
+        <div className="flex items-center gap-2 min-w-0">
+          {task.is_example && (
+            <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+              Exemplo
+            </span>
+          )}
+          <p
+            className="text-sm text-slate-700 dark:text-slate-300 truncate"
+            title={describeSource(task.url)}
+          >
+            {describeSource(task.url)}
+          </p>
+        </div>
       </td>
       {/* Status */}
       <td className="px-4 py-3.5">
@@ -178,14 +188,15 @@ export default function HistoryPage() {
   const { tasks = [], total_pages = 1, total = 0 } = data ?? {}
 
   const doneCount = stats?.done ?? 0
-  const failedCount = (stats?.failed ?? 0) + (stats?.error ?? 0)
-  const processingCount = (stats?.processing ?? 0) + (stats?.queued ?? 0)
+  // A API já soma failed+error em "failed" e queued+processing em "running".
+  const failedCount = stats?.failed ?? 0
+  const processingCount = stats?.running ?? 0
 
   if (!isAuthenticated) {
     return (
       <div className="max-w-[1200px] mx-auto px-6 py-10 flex flex-col items-center justify-center min-h-[60vh] text-center">
         <div className="size-16 bg-slate-100 dark:bg-slate-800 rounded-xl flex items-center justify-center mb-5">
-          <span aria-hidden="true" className="material-symbols-outlined text-slate-400 text-[32px]">lock</span>
+          <Icon name="lock" className="text-slate-400 text-[32px]" />
         </div>
         <h2 className="text-xl font-black text-slate-900 dark:text-white mb-2">
           Acesso restrito
@@ -197,7 +208,7 @@ export default function HistoryPage() {
           to="/login"
           className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-xl text-sm font-bold hover:opacity-90 transition"
         >
-          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">login</span>
+          <Icon name="login" className="text-[18px]" />
           Entrar
         </Link>
       </div>
@@ -258,14 +269,12 @@ export default function HistoryPage() {
 
         {isLoading ? (
           <div className="flex items-center justify-center py-16 gap-3 text-slate-500 dark:text-slate-400">
-            <span aria-hidden="true" className="material-symbols-outlined text-[20px] animate-spin">refresh</span>
+            <Icon name="refresh" className="text-[20px] animate-spin" />
             <span className="text-sm">Carregando histórico...</span>
           </div>
         ) : isError ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <span aria-hidden="true" className="material-symbols-outlined text-red-400 text-[32px] mb-3">
-              error
-            </span>
+            <Icon name="error" className="text-red-400 text-[32px] mb-3" />
             <p className="font-semibold text-slate-900 dark:text-white mb-1">
               Falha ao carregar histórico
             </p>
@@ -307,7 +316,7 @@ export default function HistoryPage() {
                 disabled={page === 1}
                 className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition"
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">chevron_left</span>
+                <Icon name="chevron_left" className="text-[16px]" />
                 Anterior
               </button>
               <button
@@ -316,7 +325,7 @@ export default function HistoryPage() {
                 className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition"
               >
                 Próxima
-                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">chevron_right</span>
+                <Icon name="chevron_right" className="text-[16px]" />
               </button>
             </div>
           </div>

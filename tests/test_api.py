@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import pytest
 
 from domain.entities import SummarizationTask, TaskStatus
 from modules.rate_limiter import InMemoryRateLimiter
@@ -38,6 +38,50 @@ class TestHealthEndpoint:
         data = response.get_json()
         assert data["status"] == "ok"
 
+    def test_health_lists_llm_providers_without_keys(self, client, monkeypatch):
+        fake_key = "valor-falso-de-teste-xyz"
+        monkeypatch.setenv("GROQ_API_KEY", fake_key)
+        response = client.get("/health")
+
+        data = response.get_json()
+        assert data["llm_providers"] == ["groq"]
+        assert fake_key not in response.get_data(as_text=True)
+
+    def test_liveness_does_not_touch_database(self, client, monkeypatch):
+        import database
+
+        def _boom():
+            raise AssertionError("liveness não deve consultar o banco")
+
+        monkeypatch.setattr(database, "init_db", _boom)
+        response = client.get("/health/live")
+
+        assert response.status_code == 200
+        assert response.get_json() == {"status": "ok"}
+
+
+class TestMetricsEndpoint:
+    def test_open_in_debug_without_token(self, client, monkeypatch):
+        monkeypatch.delenv("METRICS_TOKEN", raising=False)
+        monkeypatch.setenv("FLASK_DEBUG", "true")
+
+        assert client.get("/metrics").status_code in (200, 501)
+
+    def test_hidden_in_production_without_token(self, client, monkeypatch):
+        monkeypatch.delenv("METRICS_TOKEN", raising=False)
+        monkeypatch.setenv("FLASK_DEBUG", "false")
+
+        assert client.get("/metrics").status_code == 404
+
+    def test_requires_bearer_when_token_set(self, client, monkeypatch):
+        monkeypatch.setenv("METRICS_TOKEN", "valor-de-teste-metrics")
+
+        assert client.get("/metrics").status_code == 401
+        wrong = {"Authorization": "Bearer errado"}
+        assert client.get("/metrics", headers=wrong).status_code == 401
+        right = {"Authorization": "Bearer valor-de-teste-metrics"}
+        assert client.get("/metrics", headers=right).status_code in (200, 501)
+
 
 class TestAuthEndpoints:
     def test_login_returns_tokens_for_seeded_admin(self, client):
@@ -51,7 +95,10 @@ class TestAuthEndpoints:
         assert data["success"] is True
         assert data["user"]["role"] == "admin"
         assert data["access_token"]
-        assert response.headers.getlist("Set-Cookie")
+        assert "refresh_token" not in data
+        cookies = response.headers.getlist("Set-Cookie")
+        refresh_cookie = next(c for c in cookies if c.startswith("refresh_token_cookie="))
+        assert "HttpOnly" in refresh_cookie
 
     def test_login_rejects_invalid_credentials(self, client):
         response = client.post(
@@ -97,6 +144,61 @@ class TestSummarisationEndpoint:
     def test_no_json_body_returns_400(self, client):
         response = client.post("/api/sumarizar", data="not json")
         assert response.status_code == 400
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "isso-nao-e-url",
+            "https://semdominio",
+            "ftp://example.com/arquivo",
+            "https://127.0.0.1/admin",
+            "http://10.0.0.5/",
+            "http://[::1]/",
+            "http://localhost:8080/",
+            "http://servico.internal/",
+            "https://example.com:99999/",
+            "https://example.123/",
+        ],
+    )
+    def test_unusable_url_is_rejected_synchronously(self, client, url):
+        response = client.post("/api/sumarizar", json={"url": url})
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"url": None},
+            {"url": 123},
+            {"url": "   "},
+            {"url": "https://example.com", "method": 5},
+            {"url": "https://example.com", "length": ["short"]},
+        ],
+    )
+    def test_wrong_types_return_400_not_500(self, client, payload):
+        response = client.post("/api/sumarizar", json=payload)
+
+        assert response.status_code == 400
+
+    def test_json_array_body_returns_400(self, client):
+        response = client.post("/api/sumarizar", json=["https://example.com"])
+
+        assert response.status_code == 400
+
+    def test_null_method_and_length_use_defaults(self, client):
+        response = client.post(
+            "/api/sumarizar",
+            json={"url": "example.com/artigo", "method": None, "length": None},
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["success"] is True
+
+    def test_public_ip_literal_is_accepted(self, client):
+        response = client.post("/api/sumarizar", json={"url": "https://93.184.216.34/"})
+
+        assert response.status_code == 200
 
 
 class TestTaskStatusEndpoint:
@@ -188,6 +290,9 @@ class TestSettingsEndpoints:
         assert data["settings"]["scraping.timeout"] == 45
         assert data["settings"]["rate_limit.polling.max_requests"] == 25
 
+    def test_non_admin_cannot_read_settings(self, client, viewer_headers):
+        assert client.get("/api/settings", headers=viewer_headers).status_code == 403
+
     def test_non_admin_cannot_update_settings(self, client, viewer_headers):
         response = client.put(
             "/api/settings",
@@ -197,51 +302,68 @@ class TestSettingsEndpoints:
         assert response.status_code == 403
 
 
-class TestDownloadValidation:
-    def test_path_outside_outputs_returns_400(self, client, container, tmp_path):
-        outside_file = tmp_path / "outside.txt"
-        outside_file.write_text("secret", encoding="utf-8")
-        task = _completed_task(
-            "aaaaaaaa-0000-0000-0000-000000000001",
-            files_created={"txt": str(outside_file)},
-        )
+class TestDownload:
+    """O arquivo é montado a partir da tarefa no banco, não lido do disco."""
+
+    TASK_ID = "aaaaaaaa-0000-0000-0000-000000000003"
+
+    @pytest.fixture
+    def done_task(self, container):
+        task = _completed_task(self.TASK_ID)
+        task.statistics = {**task.statistics, "title": "Artigo de teste", "model_used": "tfidf"}
         container.task_repository.add(task)
+        return task
 
-        response = client.get(f"/api/download/{task.id}/txt")
-        assert response.status_code == 400
-        assert "Invalid file path" in response.get_json()["error"]
-
-    def test_valid_path_inside_outputs_returns_404_when_missing(self, client, container):
-        from config import config
-
-        file_path = Path(config.output.output_dir) / "missing-summary.txt"
-        task = _completed_task(
-            "aaaaaaaa-0000-0000-0000-000000000002",
-            files_created={"txt": str(file_path)},
-        )
-        container.task_repository.add(task)
-
-        response = client.get(f"/api/download/{task.id}/txt")
-        assert response.status_code == 404
-        assert "File not found" in response.get_json()["error"]
-
-    def test_valid_path_inside_outputs_downloads_file(self, client, container):
-        from config import config
-
-        output_dir = Path(config.output.output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        file_path = output_dir / "summary-test.txt"
-        file_path.write_text("summary content", encoding="utf-8")
-
-        task = _completed_task(
-            "aaaaaaaa-0000-0000-0000-000000000003",
-            files_created={"txt": str(file_path)},
-        )
-        container.task_repository.add(task)
-
-        response = client.get(f"/api/download/{task.id}/txt")
+    def test_txt_download_works_without_any_file_on_disk(self, client, done_task):
+        response = client.get(f"/api/download/{done_task.id}/txt")
         assert response.status_code == 200
-        assert response.data == b"summary content"
+        assert response.mimetype == "text/plain"
+        assert "attachment" in response.headers["Content-Disposition"]
+        body = response.get_data(as_text=True)
+        assert "This is the test summary." in body
+        assert "Título: Artigo de teste" in body
+        assert "https://example.com/article" in body
+
+    def test_md_download_has_title_and_summary(self, client, done_task):
+        body = client.get(f"/api/download/{done_task.id}/md").get_data(as_text=True)
+        assert body.startswith("# Artigo de teste")
+        assert "## Resumo\n\nThis is the test summary." in body
+        assert "| Taxa de compressão | 20.0% |" in body
+
+    def test_json_download_is_valid_json(self, client, done_task):
+        data = client.get(f"/api/download/{done_task.id}/json").get_json()
+        assert data["summary"] == "This is the test summary."
+        assert data["url"] == "https://example.com/article"
+        assert data["model"] == "tfidf"
+        assert data["words_original"] == 100
+
+    def test_files_created_path_is_never_opened(self, client, container, tmp_path):
+        """Um caminho gravado no banco não pode virar leitura de arquivo."""
+        secret = tmp_path / "outside.txt"
+        secret.write_text("conteudo-secreto", encoding="utf-8")
+        task = _completed_task(
+            "aaaaaaaa-0000-0000-0000-000000000001", files_created={"txt": str(secret)}
+        )
+        container.task_repository.add(task)
+
+        body = client.get(f"/api/download/{task.id}/txt").get_data(as_text=True)
+        assert "conteudo-secreto" not in body
+
+    def test_invalid_format_returns_400(self, client, done_task):
+        assert client.get(f"/api/download/{done_task.id}/exe").status_code == 400
+
+    def test_unknown_task_returns_404(self, client):
+        assert client.get("/api/download/nao-existe/txt").status_code == 404
+
+    def test_unfinished_task_returns_404(self, client, container):
+        task = SummarizationTask(
+            id="aaaaaaaa-0000-0000-0000-000000000009",
+            url="https://example.com/a",
+            method="extractive",
+            length="medium",
+        )
+        container.task_repository.add(task)
+        assert client.get(f"/api/download/{task.id}/txt").status_code == 404
 
 
 class TestWebRoutes:
@@ -253,3 +375,38 @@ class TestWebRoutes:
         # React SPA catch-all: returns 200 (SPA served) or 503 (not built yet)
         response = client.get("/this/does/not/exist")
         assert response.status_code in (200, 503)
+
+
+class TestRotateSecretEndpoint:
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"grace_period": "abc"},
+            {"grace_period": None},
+            {"grace_period": -1},
+            {"grace_period": 10**9},
+            {"new_secret": "curto"},
+            {"new_secret": 12345},
+        ],
+    )
+    def test_invalid_input_returns_400_not_500(self, client, admin_headers, payload):
+        response = client.post("/api/admin/rotate-secret", json=payload, headers=admin_headers)
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+
+    def test_admin_rotation_succeeds_without_leaking_secret(self, client, admin_headers):
+        response = client.post(
+            "/api/admin/rotate-secret", json={"grace_period": 60}, headers=admin_headers
+        )
+
+        assert response.status_code == 200
+        data = response.get_json()
+        assert data["success"] is True
+        assert data["rotated"] is True
+        assert "secret" not in data
+
+    def test_viewer_cannot_rotate(self, client, viewer_headers):
+        response = client.post("/api/admin/rotate-secret", json={}, headers=viewer_headers)
+
+        assert response.status_code == 403

@@ -26,6 +26,18 @@ the human mind, such as "learning" and "problem-solving".
 
 
 class TestBasicProcessing:
+    def test_init_does_not_download_nltk_data_at_runtime(self, monkeypatch):
+        def missing_resource(_resource):
+            raise LookupError("missing")
+
+        def fail_download(*_args, **_kwargs):
+            raise AssertionError("TextProcessor should not download NLTK data at runtime")
+
+        monkeypatch.setattr("modules.text_processor.nltk.data.find", missing_resource)
+        monkeypatch.setattr("modules.text_processor.nltk.download", fail_download)
+
+        TextProcessor()
+
     def test_returns_dict(self, processor):
         result = processor.process_text(SAMPLE_EN)
         assert isinstance(result, dict)
@@ -131,3 +143,32 @@ def test_wordnet_zip_counts_as_installed(monkeypatch):
 
     text_processor.TextProcessor()
     assert "wordnet" not in downloads
+
+
+class TestNumbersSurviveNormalization:
+    """Ponto e vírgula dentro de número não podem virar fim de frase."""
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("Python 2.0 was released", "Python 2.0 was released"),
+            ("costs 1,000 dollars , today", "costs 1,000 dollars, today"),
+            ("Custa 3,5 mil ou 1.000 reais", "Custa 3,5 mil ou 1.000 reais"),
+            ("às 10:30 , veja https://x.org", "às 10:30, veja https://x.org"),
+            ("fim . Começo", "fim. Começo"),
+            ("Inteligência artificial ( IA ) é", "Inteligência artificial (IA) é"),
+            ("As of 2026 [ update ] the", "As of 2026 [update] the"),
+        ],
+    )
+    def test_normalize_keeps_numbers_whole(self, processor, raw, expected):
+        assert processor._normalize_text(raw) == expected
+
+    def test_decimal_version_does_not_split_sentence(self, processor):
+        text = (
+            "Python is a programming language created by Guido van Rossum. "
+            "Python 2.0 was released on 16 October 2000 with many new features. "
+            "Python 3.0 was released on 3 December 2008 as a major revision."
+        )
+        sentences = processor.process_text(text)["sentences"]
+        assert not any(s.startswith("0 ") for s in sentences)
+        assert any("2.0 was released" in s for s in sentences)

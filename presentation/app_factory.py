@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 import traceback
 from datetime import timedelta
@@ -22,6 +23,11 @@ from modules.tracing import setup_tracing
 from presentation.blueprints.api import api_bp
 from presentation.blueprints.auth import auth_bp
 from presentation.blueprints.web import web_bp
+
+# X-Request-ID vindo de fora só é aceito neste formato: o valor vai para o
+# log de acesso e para os logs da aplicação, e não pode quebrar linha nem
+# carregar texto arbitrário.
+_REQUEST_ID_FORMAT = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 def create_app() -> Flask:
@@ -48,6 +54,8 @@ def create_app() -> Flask:
     app.config["JWT_SECRET_KEY"] = secret_key
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=config.auth.jwt_expires_hours)
     app.config["JWT_REFRESH_TOKEN_EXPIRES"] = timedelta(days=30)
+    # Teto do corpo de qualquer pedido; o upload de PDF/DOCX é o maior.
+    app.config["MAX_CONTENT_LENGTH"] = config.upload.max_bytes + 64 * 1024
     app.config["JWT_TOKEN_LOCATION"] = ["headers", "cookies"]
     app.config["JWT_COOKIE_SECURE"] = config.auth.jwt_cookie_secure
     app.config["JWT_COOKIE_CSRF_PROTECT"] = config.auth.jwt_cookie_csrf_protect
@@ -126,7 +134,8 @@ def create_app() -> Flask:
     def _set_request_id():
         from uuid import uuid4
 
-        g.request_id = request.headers.get("X-Request-ID") or str(uuid4())
+        incoming = request.headers.get("X-Request-ID", "")
+        g.request_id = incoming if _REQUEST_ID_FORMAT.fullmatch(incoming) else str(uuid4())
 
     @app.after_request
     def _add_security_headers(response):
@@ -137,8 +146,9 @@ def create_app() -> Flask:
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self'; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; "
+            "style-src 'self' 'unsafe-inline'; "
+            # Fontes servidas pelo próprio app (Inter e ícones no build do SPA).
+            "font-src 'self'; "
             "img-src 'self' data:; "
             "connect-src 'self';"
         )
@@ -183,6 +193,13 @@ def create_app() -> Flask:
         if index.exists():
             return send_file(str(index)), 200
         return jsonify({"success": False, "error": "Not found."}), 404
+
+    @app.errorhandler(413)
+    def handle_413(error):
+        limit_mb = config.upload.max_bytes // (1024 * 1024)
+        return jsonify(
+            {"success": False, "error": f"Arquivo grande demais: o limite é {limit_mb} MB."}
+        ), 413
 
     @app.errorhandler(500)
     def handle_500(error):

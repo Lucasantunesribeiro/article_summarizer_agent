@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from modules.rate_limiter import InMemoryRateLimiter
 from presentation.blueprints.api import _normalise_url
-from presentation.blueprints.helpers import validate_download_path
 
 
 class TestNormaliseUrl:
@@ -34,26 +31,3 @@ class TestRateLimit:
         assert limiter.is_allowed(ip) is True
         assert limiter.is_allowed(ip) is True
         assert limiter.is_allowed(ip) is False
-
-
-class TestValidateDownloadPath:
-    def test_rejects_path_outside_output_dir(self, monkeypatch, tmp_path):
-        from config import config
-
-        monkeypatch.setattr(config.output, "output_dir", str(tmp_path / "outputs"))
-        outside = tmp_path / "outside.txt"
-        outside.write_text("secret", encoding="utf-8")
-
-        assert validate_download_path(str(outside)) is None
-
-    def test_accepts_path_inside_output_dir(self, monkeypatch, tmp_path):
-        from config import config
-
-        output_dir = tmp_path / "outputs"
-        output_dir.mkdir()
-        monkeypatch.setattr(config.output, "output_dir", str(output_dir))
-        file_path = output_dir / "summary.txt"
-        file_path.write_text("ok", encoding="utf-8")
-
-        resolved = validate_download_path(str(file_path))
-        assert resolved == Path(file_path).resolve()

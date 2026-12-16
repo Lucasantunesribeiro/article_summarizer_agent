@@ -75,7 +75,7 @@ worker:        ## Start Celery worker
 beat:          ## Start Celery Beat scheduler (outbox relay, requires broker)
 	$(VENV)/bin/celery -A celery_app beat --loglevel=info
 
-flower:        ## Start Flower Celery monitoring dashboard (requires Redis)
+flower:        ## Start Flower Celery monitoring dashboard (requires the RabbitMQ broker)
 	$(VENV)/bin/celery -A celery_app flower --port=5555
 
 migrate:       ## Create a new Alembic migration

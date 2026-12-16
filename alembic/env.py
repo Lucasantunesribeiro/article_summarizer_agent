@@ -9,10 +9,12 @@ from alembic import context
 # access to the values within the .ini file in use.
 config = context.config
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Log do alembic.ini só quando o alembic roda sozinho (CLI, render-build.sh).
+# Dentro do app (database.upgrade_schema) o fileConfig desligava todos os
+# loggers já criados e trocava o handler JSON: rate limiter, pipeline e
+# container ficavam mudos depois das migrations.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Import our models so autogenerate can detect schema changes
 from models import Base  # noqa: E402
@@ -24,10 +26,11 @@ _configured_url = config.get_main_option("sqlalchemy.url")
 _db_url = _configured_url or os.getenv("DATABASE_URL", "sqlite:///./dev.db")
 if _configured_url == "sqlite:///./dev.db":
     _db_url = os.getenv("DATABASE_URL", _configured_url)
-if _db_url.startswith("postgres://"):
-    _db_url = _db_url.replace("postgres://", "postgresql://", 1)
+from db_url import escape_for_alembic_ini, normalize_database_url  # noqa: E402
 
-config.set_main_option("sqlalchemy.url", _db_url)
+_db_url = normalize_database_url(_db_url)
+
+config.set_main_option("sqlalchemy.url", escape_for_alembic_ini(_db_url))
 
 
 def run_migrations_offline() -> None:

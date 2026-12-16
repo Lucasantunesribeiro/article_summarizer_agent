@@ -22,7 +22,7 @@ Cloud Run is a managed container platform that auto-scales, charges only for req
 Create `Dockerfile` in the project root:
 
 ```dockerfile
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 WORKDIR /app
 
@@ -233,6 +233,13 @@ REDIS_URL=redis://localhost:6379/0
 ```
 
 Without Redis, the application falls back to filesystem cache and in-memory rate limiting.
+
+> **Rate limit e processos.** Em memória, cada processo do gunicorn conta
+> sozinho: com `WEB_CONCURRENCY=N` um IP pode fazer até `N x RATE_LIMIT_MAX`
+> pedidos por janela. O Render roda 1 processo (`render-start.sh`), então a
+> conta é exata; a imagem Docker roda 2 e deve ter `REDIS_URL`. Se o Redis
+> cair com o app no ar, a contagem passa para a memória do processo (não
+> libera tudo) e volta ao Redis quando ele responder.
 
 For Redis on Cloud Run, use Cloud Memorystore or a managed Redis provider (e.g., Upstash):
 ```

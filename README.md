@@ -103,7 +103,8 @@ Lista completa com valores de exemplo em [`.env.example`](.env.example).
 | `SUMMARIZATION_METHOD` | `extractive` | `extractive` ou `generative`. |
 | `SUMMARY_LENGTH` | `medium` | `short`, `medium` ou `long`. |
 | `GEMINI_API_KEY` | vazio | Necessária só no modo generativo. Sem ela, cai no extrativo. |
-| `GEMINI_MODEL_ID` | `gemini-2.5-flash-preview-05-20` | Modelo Gemini. |
+| `GEMINI_MODEL_ID` | `gemini-3.5-flash-lite` | Modelo Gemini (estável, plano gratuito). |
+| `GROQ_API_KEY` / `OPENROUTER_API_KEY` | vazio | Provedores gratuitos de reserva; sem chave, são pulados. |
 | `GEMINI_TIMEOUT` | `30` | Timeout por requisição ao LLM (s). |
 | `GEMINI_MAX_ATTEMPTS` | `3` | Tentativas para erros transitórios do LLM. |
 | `GEMINI_RETRY_BASE_DELAY` / `GEMINI_RETRY_MAX_DELAY` | `1` / `20` | Base e teto do backoff (s). |

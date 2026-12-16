@@ -50,6 +50,11 @@ class TaskId:
         return self.value
 
 
+# Dono das tarefas de exemplo (infrastructure/demo_tasks.json), que o
+# visitante vê no histórico junto com as próprias.
+DEMO_OWNER_ID = "demo"
+
+
 @dataclass(slots=True)
 class SummarizationTask:
     id: str
@@ -68,6 +73,9 @@ class SummarizationTask:
     method_used: str | None = None
     execution_time: float | None = None
     idempotency_key: str | None = None
+    # Quem pediu o resumo: id do usuário, "guest-<uuid>" para visitante,
+    # None para pedido anônimo (sem sessão).
+    owner_id: str | None = None
 
     @property
     def is_terminal(self) -> bool:

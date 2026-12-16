@@ -37,33 +37,31 @@ class TextProcessor:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
         self.lemmatizer = WordNetLemmatizer()
-        self._download_nltk_data()
+        self._check_nltk_data()
         self._load_stopwords()
 
-    def _download_nltk_data(self):
-        """Download required NLTK data"""
-        for resource, name in [
-            ("tokenizers/punkt", "punkt"),
-            ("tokenizers/punkt_tab", "punkt_tab"),
+    def _check_nltk_data(self):
+        """Log missing NLTK resources without downloading them at runtime.
+
+        Os recursos são baixados no build (render-build.sh / Dockerfile / CI).
+        O downloader do NLTK mantém o wordnet só como .zip, e
+        find("corpora/wordnet") não enxerga o zip: por isso aceitamos as duas formas.
+        """
+        missing_resources = []
+        for paths, name in [
+            (("tokenizers/punkt",), "punkt"),
+            (("tokenizers/punkt_tab",), "punkt_tab"),
+            (("corpora/stopwords", "corpora/stopwords.zip"), "stopwords"),
+            (("corpora/wordnet", "corpora/wordnet.zip"), "wordnet"),
         ]:
-            try:
-                nltk.data.find(resource)
-            except LookupError:
-                self.logger.info("Downloading NLTK %s...", name)
-                nltk.download(name, quiet=True)
+            if not _nltk_resource_exists(*paths):
+                missing_resources.append(name)
 
-        try:
-            nltk.data.find("corpora/stopwords")
-        except LookupError:
-            self.logger.info("Downloading NLTK stopwords...")
-            nltk.download("stopwords", quiet=True)
-
-        # O downloader do NLTK mantém o wordnet só como .zip (não descompacta),
-        # e find("corpora/wordnet") não enxerga o zip. Sem checar o .zip, toda
-        # inicialização tentava baixar o wordnet de novo pela rede.
-        if not _nltk_resource_exists("corpora/wordnet", "corpora/wordnet.zip"):
-            self.logger.info("Downloading NLTK wordnet...")
-            nltk.download("wordnet", quiet=True)
+        if missing_resources:
+            self.logger.warning(
+                "Missing NLTK resources: %s. Configure NLTK_DATA or provision them during build.",
+                ", ".join(missing_resources),
+            )
 
     def _load_stopwords(self):
         """Load stopwords for supported languages"""
@@ -240,11 +238,19 @@ class TextProcessor:
         # Normalize Unicode characters
         text = unicodedata.normalize("NFKC", text)
 
-        # Fix spacing around punctuation
-        text = re.sub(r"\s*([.!?])\s*", r"\1 ", text)
-        text = re.sub(r"\s*,\s*", ", ", text)
-        text = re.sub(r"\s*;\s*", "; ", text)
-        text = re.sub(r"\s*:\s*", ": ", text)
+        # Fix spacing around punctuation: no space before it, one space after.
+        # Between digits the mark is part of the number ("2.0", "3,5",
+        # "1.000", "10:30") and gets no space: "Python 2.0 was released" used
+        # to become "Python 2. 0 was released", and the sentence splitter
+        # then cut it at "2.".
+        text = re.sub(r"\s+([.!?,;:])", r"\1", text)
+        text = re.sub(r"([.!?])\s+", r"\1 ", text)
+        text = re.sub(r"([,;])(?!\d)\s*", r"\1 ", text)
+        text = re.sub(r"(:)(?![\d/])\s*", r"\1 ", text)
+        # A extração junta trechos com espaço, e "(<abbr>IA</abbr>)" virava
+        # "( IA )".
+        text = re.sub(r"([(\[])\s+", r"\1", text)
+        text = re.sub(r"\s+([)\]])", r"\1", text)
 
         # Ensure sentences end with proper spacing
         text = re.sub(r"([.!?])([A-Z])", r"\1 \2", text)
@@ -384,7 +390,14 @@ class TextProcessor:
 
     def _calculate_statistics(self, text: str, sentences: list[str], language: str) -> dict:
         """Calculate text statistics"""
-        words = word_tokenize(text.lower())
+        try:
+            words = word_tokenize(text.lower())
+        except LookupError as exc:
+            self.logger.warning(
+                "NLTK word tokenizer unavailable (%s); using regex fallback for statistics.",
+                exc,
+            )
+            words = re.findall(r"\b\w+\b", text.lower(), flags=re.UNICODE)
 
         # Filter out punctuation
         words = [word for word in words if word.isalnum()]

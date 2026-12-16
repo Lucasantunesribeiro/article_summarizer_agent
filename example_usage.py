@@ -135,7 +135,7 @@ def main():
 
     except Exception as e:
         print(f"❌ Examples failed: {str(e)}")
-        print("Make sure to run 'python setup.py' first!")
+        print("Make sure to run 'make setup' first!")
 
 
 if __name__ == "__main__":

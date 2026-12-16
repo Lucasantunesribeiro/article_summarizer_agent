@@ -1,7 +1,18 @@
 import { useState, FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { submitTask } from '../api/tasks'
+import { submitFile, submitTask } from '../api/tasks'
+import { apiErrorMessage } from '../api/client'
+import {
+  ACCEPTED_EXTENSIONS,
+  checkUploadFile,
+  describeSource,
+  FILE_PREFIX,
+  formatFileSize,
+  MAX_UPLOAD_MB,
+} from '../lib/source'
 import { usePolling } from '../hooks/usePolling'
+import { Icon } from '../components/Icon'
+import type { IconName } from '../components/icones'
 
 // ─── Helper ────────────────────────────────────────────────────────────────
 
@@ -33,7 +44,7 @@ function HeroDecorativeCard() {
       <div className="relative bg-white/5 dark:bg-slate-800/50 border border-white/10 dark:border-slate-700/50 rounded-2xl p-6 backdrop-blur-sm shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
           <div className="size-8 bg-primary/20 rounded-lg flex items-center justify-center">
-            <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">description</span>
+            <Icon name="description" className="text-primary text-[18px]" />
           </div>
           <div>
             <div className="h-3 w-32 bg-slate-300/30 dark:bg-slate-600/50 rounded-full" />
@@ -61,7 +72,7 @@ function HeroDecorativeCard() {
             ))}
           </div>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            <span aria-hidden="true" className="material-symbols-outlined text-[14px] align-middle mr-1">schedule</span>
+            <Icon name="schedule" className="text-[14px] align-middle mr-1" />
             1 min leitura
           </span>
         </div>
@@ -71,7 +82,7 @@ function HeroDecorativeCard() {
 }
 
 function HowItWorksSection() {
-  const steps = [
+  const steps: { icon: IconName; title: string; description: string }[] = [
     {
       icon: 'cloud_download',
       title: 'Extração',
@@ -108,9 +119,7 @@ function HowItWorksSection() {
             >
               <div className="relative mb-5">
                 <div className="size-14 bg-primary/10 dark:bg-primary/20 rounded-xl flex items-center justify-center group-hover:bg-primary/20 transition">
-                  <span aria-hidden="true" className="material-symbols-outlined text-primary text-[26px]">
-                    {step.icon}
-                  </span>
+                  <Icon name={step.icon} className="text-primary text-[26px]" />
                 </div>
                 <span className="absolute -top-2 -right-2 size-5 bg-primary rounded-full flex items-center justify-center text-white text-[10px] font-bold">
                   {i + 1}
@@ -150,7 +159,7 @@ function CtaSection({ onScrollToForm }: { onScrollToForm: () => void }) {
               onClick={onScrollToForm}
               className="inline-flex items-center gap-2 px-8 py-4 bg-white text-primary font-bold rounded-xl hover:shadow-xl hover:shadow-black/20 transition-all text-sm"
             >
-              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">rocket_launch</span>
+              <Icon name="rocket_launch" className="text-[18px]" />
               Começar Agora
             </button>
           </div>
@@ -167,7 +176,9 @@ interface LandingProps {
 }
 
 function LandingView({ onTaskSubmitted }: LandingProps) {
+  const [mode, setMode] = useState<'url' | 'file'>('url')
   const [url, setUrl] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [method, setMethod] = useState<'extractive' | 'generative'>('extractive')
   const [length, setLength] = useState<'short' | 'medium' | 'long'>('medium')
   const [loading, setLoading] = useState(false)
@@ -178,11 +189,24 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
     setError(null)
     setLoading(true)
     try {
-      const result = await submitTask({ url, method, length })
-      onTaskSubmitted(result.task_id, url)
+      if (mode === 'file') {
+        if (!file) {
+          setError('Escolha um arquivo PDF, DOCX ou TXT.')
+          return
+        }
+        const problem = checkUploadFile(file)
+        if (problem) {
+          setError(problem)
+          return
+        }
+        const result = await submitFile({ file, method, length })
+        onTaskSubmitted(result.task_id, FILE_PREFIX + file.name)
+      } else {
+        const result = await submitTask({ url, method, length })
+        onTaskSubmitted(result.task_id, url)
+      }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Falha ao enviar tarefa. Tente novamente.'
-      setError(msg)
+      setError(apiErrorMessage(err, 'Falha ao enviar. Tente novamente.'))
     } finally {
       setLoading(false)
     }
@@ -207,8 +231,8 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
               <span className="text-primary">segundos</span>
             </h1>
             <p className="text-slate-500 dark:text-slate-400 text-lg leading-relaxed mb-8">
-              Cole a URL de qualquer artigo e receba um resumo inteligente com os pontos principais
-              destacados. Suporte a TF-IDF extrativo e Gemini generativo.
+              Cole a URL de um artigo ou envie um PDF, DOCX ou TXT e receba um resumo com os pontos
+              principais destacados. Suporte a TF-IDF extrativo e Gemini generativo.
             </p>
 
             {/* URL form card */}
@@ -217,20 +241,80 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
               className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 shadow-xl shadow-slate-200/60 dark:shadow-black/30 p-5"
             >
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="relative">
-                  <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none">
-                    link
-                  </span>
-                  <input
-                    type="url"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="Cole a URL do artigo aqui..."
-                    required
-                    aria-label="URL do artigo"
-                    className="w-full bg-background-light dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-11 pr-4 py-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 transition"
-                  />
+                <div
+                  role="radiogroup"
+                  aria-label="Origem do texto"
+                  className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 dark:bg-slate-900/60 p-1"
+                >
+                  {(
+                    [
+                      ['url', 'link', 'Link'],
+                      ['file', 'upload_file', 'Arquivo'],
+                    ] as const
+                  ).map(([value, icon, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === value}
+                      onClick={() => {
+                        setMode(value)
+                        setError(null)
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                        mode === value
+                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon name={icon} className="text-[18px]" />
+                      {label}
+                    </button>
+                  ))}
                 </div>
+
+                {mode === 'url' ? (
+                  <div className="relative">
+                    <Icon name="link" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-[20px] pointer-events-none" />
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder="Cole a URL do artigo aqui..."
+                      required
+                      aria-label="URL do artigo"
+                      className="w-full bg-background-light dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-11 pr-4 py-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 transition"
+                    />
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="home-file"
+                    className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-background-light dark:bg-slate-900/60 px-4 py-3.5 hover:border-primary/60 focus-within:ring-2 focus-within:ring-primary/40 transition"
+                  >
+                    <Icon name="description" className="text-slate-400 text-[22px]" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-slate-900 dark:text-slate-100">
+                        {file ? file.name : 'Escolha um PDF, DOCX ou TXT'}
+                      </span>
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">
+                        {file
+                          ? formatFileSize(file.size)
+                          : `Até ${MAX_UPLOAD_MB} MB. PDF escaneado (só imagem) não tem texto para ler.`}
+                      </span>
+                    </span>
+                    <input
+                      id="home-file"
+                      type="file"
+                      accept={ACCEPTED_EXTENSIONS.join(',')}
+                      onChange={(e) => {
+                        const chosen = e.target.files?.[0] ?? null
+                        setFile(chosen)
+                        setError(chosen ? checkUploadFile(chosen) : null)
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -275,9 +359,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
                     role="alert"
                     className="flex items-center gap-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-3 py-2.5"
                   >
-                    <span aria-hidden="true" className="material-symbols-outlined text-red-500 text-[16px] shrink-0">
-                      error
-                    </span>
+                    <Icon name="error" className="text-red-500 text-[16px] shrink-0" />
                     <p className="text-xs text-red-700 dark:text-red-400">{error}</p>
                   </div>
                 )}
@@ -289,15 +371,13 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
                 >
                   {loading ? (
                     <>
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px] animate-spin">
-                        refresh
-                      </span>
+                      <Icon name="refresh" className="text-[18px] animate-spin" />
                       Processando...
                     </>
                   ) : (
                     <>
                       Resumir Agora
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                      <Icon name="arrow_forward" className="text-[18px]" />
                     </>
                   )}
                 </button>
@@ -305,8 +385,8 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
             </div>
 
             {/* Note */}
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
-              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">info</span>
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+              <Icon name="info" className="text-[14px]" />
               Suporta Medium, Substack, portais de notícias e mais.
             </p>
           </div>
@@ -348,14 +428,12 @@ function ProcessingView({ url, progress, message }: ProcessingViewProps) {
         <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-8 shadow-lg">
           <div className="flex items-center gap-4 mb-6">
             <div className="size-12 bg-primary/10 rounded-xl flex items-center justify-center animate-pulse">
-              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[24px]">
-                auto_awesome
-              </span>
+              <Icon name="auto_awesome" className="text-primary text-[24px]" />
             </div>
             <div>
               <h2 className="font-bold text-slate-900 dark:text-white">Processando artigo...</h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 truncate max-w-xs">
-                {url}
+                {describeSource(url)}
               </p>
             </div>
             <span className="ml-auto inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 font-medium animate-pulse">
@@ -380,7 +458,7 @@ function ProcessingView({ url, progress, message }: ProcessingViewProps) {
             </div>
           </div>
 
-          <p className="text-xs text-slate-400 dark:text-slate-500 text-center mt-4">
+          <p className="text-xs text-slate-600 dark:text-slate-400 text-center mt-4">
             Isso pode levar alguns segundos dependendo do tamanho do artigo.
           </p>
         </div>
@@ -395,8 +473,9 @@ interface ResultViewProps {
   taskId: string
   url: string
   summary: string | null
-  filesCreated: Record<string, string> | undefined
   statistics: Record<string, unknown> | undefined
+  methodUsed: string | undefined
+  executionTime: number | undefined
   onNewQuery: () => void
 }
 
@@ -404,13 +483,18 @@ function ResultView({
   taskId,
   url,
   summary,
-  filesCreated: _filesCreated,
   statistics,
+  methodUsed,
+  executionTime,
   onNewQuery,
 }: ResultViewProps) {
   const [activeTab, setActiveTab] = useState<'summary' | 'original'>('summary')
 
   const wordCount = countWords(summary)
+  const modelUsed = typeof statistics?.model_used === 'string' ? statistics.model_used : null
+  const fallbackReason =
+    typeof statistics?.fallback_reason === 'string' ? statistics.fallback_reason : null
+  const isGenerative = methodUsed === 'generative'
   const readingTime = estimateReadingTime(summary)
 
   // Split summary into sentences for key findings bullets
@@ -441,9 +525,22 @@ function ResultView({
               <span className="size-1.5 bg-emerald-500 rounded-full" />
               Concluído
             </span>
+            {modelUsed && (
+              <span
+                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary font-medium"
+                title={isGenerative ? 'Resumo gerado por IA' : 'Resumo extrativo (frases do próprio texto)'}
+              >
+                {isGenerative ? 'IA' : 'Extrativo'} · {modelUsed}
+              </span>
+            )}
           </div>
+          {fallbackReason && (
+            <p role="status" className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+              Aviso: {fallbackReason}.
+            </p>
+          )}
           <h1 className="text-xl font-bold text-slate-900 dark:text-white truncate max-w-xl">
-            {url}
+            {describeSource(url)}
           </h1>
         </div>
 
@@ -483,9 +580,7 @@ function ResultView({
           {activeTab === 'summary' ? (
             <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-6 shadow-sm">
               <div className="flex items-center gap-3 mb-4">
-                <span aria-hidden="true" className="material-symbols-outlined text-primary text-[22px]">
-                  auto_awesome
-                </span>
+                <Icon name="auto_awesome" className="text-primary text-[22px]" />
                 <h2 className="font-bold text-slate-900 dark:text-white">Visão Executiva</h2>
               </div>
               {summary ? (
@@ -502,9 +597,7 @@ function ResultView({
                         {sentences.map((s, i) => (
                           <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300">
                             <span className="size-5 bg-primary/10 rounded-full flex items-center justify-center shrink-0 mt-0.5">
-                              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[12px]">
-                                check
-                              </span>
+                              <Icon name="check" className="text-primary text-[12px]" />
                             </span>
                             {s}
                           </li>
@@ -534,7 +627,7 @@ function ResultView({
           {/* Export card */}
           <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-5 shadow-sm">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">download</span>
+              <Icon name="download" className="text-primary text-[18px]" />
               Exportar
             </h3>
             <div className="grid grid-cols-3 gap-2">
@@ -544,9 +637,7 @@ function ResultView({
                   onClick={() => handleDownload(taskId, fmt)}
                   className="flex flex-col items-center gap-1.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-700 hover:border-primary/40 hover:bg-primary/5 transition text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-slate-500 dark:text-slate-400">
-                    {fmt === 'json' ? 'data_object' : fmt === 'md' ? 'article' : 'text_snippet'}
-                  </span>
+                  <Icon name={fmt === 'json' ? 'data_object' : fmt === 'md' ? 'article' : 'text_snippet'} className="text-[18px] text-slate-500 dark:text-slate-400" />
                   .{fmt.toUpperCase()}
                 </button>
               ))}
@@ -556,7 +647,7 @@ function ResultView({
           {/* Stats card */}
           <div className="bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/50 p-5 shadow-sm">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-              <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">analytics</span>
+              <Icon name="analytics" className="text-primary text-[18px]" />
               Estatísticas
             </h3>
             <div className="space-y-3">
@@ -570,19 +661,19 @@ function ResultView({
                 <span className="text-slate-500 dark:text-slate-400">Palavras no resumo</span>
                 <span className="font-medium text-slate-900 dark:text-white">{wordCount}</span>
               </div>
-              {statistics && typeof statistics.sentence_count === 'number' && (
+              {statistics && typeof statistics.sentences_selected === 'number' && (
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500 dark:text-slate-400">Frases extraídas</span>
                   <span className="font-medium text-slate-900 dark:text-white">
-                    {statistics.sentence_count as number}
+                    {statistics.sentences_selected as number}
                   </span>
                 </div>
               )}
-              {statistics && typeof statistics.execution_time === 'number' && (
+              {typeof executionTime === 'number' && executionTime > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500 dark:text-slate-400">Tempo de execução</span>
                   <span className="font-medium text-slate-900 dark:text-white">
-                    {(statistics.execution_time as number).toFixed(2)}s
+                    {executionTime.toFixed(2)}s
                   </span>
                 </div>
               )}
@@ -593,9 +684,7 @@ function ResultView({
           <div className="relative overflow-hidden rounded-xl bg-primary p-5 shadow-lg">
             <div className="absolute -top-4 -right-4 w-24 h-24 bg-white/10 rounded-full blur-xl pointer-events-none" />
             <div className="relative z-10">
-              <span aria-hidden="true" className="material-symbols-outlined text-white/70 text-[22px] mb-2 block">
-                restart_alt
-              </span>
+              <Icon name="restart_alt" className="text-white/70 text-[22px] mb-2 block" />
               <h3 className="text-sm font-bold text-white mb-1">Nova consulta</h3>
               <p className="text-xs text-white/70 mb-4">
                 Resuma outro artigo a partir do início.
@@ -604,7 +693,7 @@ function ResultView({
                 onClick={onNewQuery}
                 className="w-full flex items-center justify-center gap-1.5 h-9 bg-white text-primary rounded-lg text-xs font-bold hover:bg-white/90 transition"
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">add</span>
+                <Icon name="add" className="text-[16px]" />
                 Novo Resumo
               </button>
             </div>
@@ -667,7 +756,7 @@ function ErrorView({ error, url, onRetry }: { error: string; url: string; onRetr
             💡 {hint}
           </p>
         )}
-        <p className="text-xs text-slate-400 truncate mb-6 font-mono">{url}</p>
+        <p className="text-xs text-slate-400 truncate mb-6 font-mono">{describeSource(url)}</p>
         <button
           onClick={onRetry}
           className="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-lg text-sm font-bold hover:opacity-90 transition"
@@ -686,7 +775,7 @@ export default function HomePage() {
   const [submittedUrl, setSubmittedUrl] = useState<string>('')
 
   const isPolling = activeTaskId !== null
-  const { data } = usePolling(activeTaskId, isPolling)
+  const { data, pollError } = usePolling(activeTaskId, isPolling)
 
   const task = data?.task
   const isDone = task?.status === 'done'
@@ -706,6 +795,10 @@ export default function HomePage() {
 
   if (!activeTaskId) {
     return <LandingView onTaskSubmitted={handleTaskSubmitted} />
+  }
+
+  if (pollError) {
+    return <ErrorView error={pollError} url={submittedUrl} onRetry={handleNewQuery} />
   }
 
   if (isProcessing || (!task && isPolling)) {
@@ -734,8 +827,9 @@ export default function HomePage() {
         taskId={activeTaskId}
         url={submittedUrl || task.url}
         summary={task.result?.summary ?? task.summary}
-        filesCreated={task.result?.files_created}
         statistics={task.result?.statistics}
+        methodUsed={task.result?.method_used}
+        executionTime={task.result?.execution_time}
         onNewQuery={handleNewQuery}
       />
     )

@@ -20,11 +20,13 @@ class GetTaskDownloadQuery:
 class ListTaskHistoryQuery:
     page: int = 1
     per_page: int = 20
+    # None = todas as tarefas (admin); tupla = só as desses donos.
+    owner_ids: tuple[str, ...] | None = None
 
 
 @dataclass(slots=True)
 class GetTaskStatisticsQuery:
-    pass
+    owner_ids: tuple[str, ...] | None = None
 
 
 @dataclass(slots=True)

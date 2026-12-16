@@ -196,11 +196,21 @@ class TestGeminiAdapter:
         err = translate_error(_api_error(genai_errors.ClientError, 429, {"Retry-After": "9"}))
         assert err.retry_after == 9.0
 
-    def test_transport_errors_are_transient(self):
-        import httpx
+    @pytest.mark.parametrize("transport", ["httpx", "httpx2"])
+    def test_transport_errors_are_transient(self, transport):
+        module = pytest.importorskip(transport)
 
-        assert isinstance(translate_error(httpx.ReadTimeout("t")), LLMTransientError)
-        assert isinstance(translate_error(httpx.ConnectError("c")), LLMTransientError)
+        assert isinstance(translate_error(module.ReadTimeout("t")), LLMTransientError)
+        assert isinstance(translate_error(module.ConnectError("c")), LLMTransientError)
+
+    def test_installed_sdk_transport_is_covered(self):
+        # O google-genai sempre traz httpx (1.x) ou httpx2 (3.x); se nenhum for
+        # reconhecido, timeout de rede viraria erro permanente sem nova tentativa.
+        from modules.llm import gemini
+
+        assert gemini._HTTPX_TRANSIENT
+
+    def test_builtin_timeout_is_transient(self):
         assert isinstance(translate_error(TimeoutError()), LLMTransientError)
 
     def test_unknown_error_is_permanent(self):

@@ -76,3 +76,9 @@ htmlcov/
 
 # Portfolio drafts
 Descricao_Portfolio_article_summarizer_agent_v2.md
+
+# agent skills config (local, seeded from ~/.agents/mattpocock-config)
+docs/agents/
+
+# artefatos locais do Playwright MCP
+.playwright-mcp/

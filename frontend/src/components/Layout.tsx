@@ -1,15 +1,19 @@
+import { Suspense } from 'react'
 import { Outlet, Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../hooks/useAuth'
+import { useAuth, useRefreshAuth } from '../hooks/useAuth'
 import { logout } from '../api/auth'
+import { Icon } from './Icon'
 
 export default function Layout() {
-  const { isAuthenticated, username } = useAuth()
+  const { isAuthenticated, username, role } = useAuth()
+  const refreshAuth = useRefreshAuth()
   const navigate = useNavigate()
 
   const handleLogout = async () => {
     try {
       await logout()
     } finally {
+      await refreshAuth()
       navigate('/login')
     }
   }
@@ -21,7 +25,7 @@ export default function Layout() {
         <div className="flex items-center gap-4 min-w-0">
           <Link to="/" className="flex items-center gap-2 sm:gap-3 group min-w-0 rounded-lg">
             <div className="size-8 bg-primary rounded-lg flex items-center justify-center text-white shrink-0">
-              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">auto_awesome</span>
+              <Icon name="auto_awesome" className="text-[18px]" />
             </div>
             <h2 className="text-slate-900 dark:text-white text-base sm:text-lg font-bold leading-tight tracking-[-0.015em] truncate">
               Sumarizador.ai
@@ -35,7 +39,7 @@ export default function Layout() {
             aria-label="Novo resumo"
             className="flex items-center justify-center rounded-lg h-10 w-10 sm:w-auto sm:px-4 bg-primary text-white text-sm font-bold transition hover:opacity-90"
           >
-            <span aria-hidden="true" className="material-symbols-outlined text-[18px] sm:mr-1.5">add</span>
+            <Icon name="add" className="text-[18px] sm:mr-1.5" />
             <span className="hidden sm:inline">Novo Resumo</span>
           </Link>
 
@@ -44,7 +48,7 @@ export default function Layout() {
             className="flex items-center justify-center rounded-lg h-10 w-10 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-white transition hover:bg-primary/20"
             aria-label="Histórico"
           >
-            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">history</span>
+            <Icon name="history" className="text-[20px]" />
           </Link>
 
           {isAuthenticated ? (
@@ -54,19 +58,21 @@ export default function Layout() {
                   {username}
                 </span>
               )}
-              <Link
-                to="/configuracoes"
-                className="flex items-center justify-center rounded-lg h-10 w-10 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-white transition hover:bg-primary/20"
-                aria-label="Configurações"
-              >
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">settings</span>
-              </Link>
+              {role === 'admin' && (
+                <Link
+                  to="/configuracoes"
+                  className="flex items-center justify-center rounded-lg h-10 w-10 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-white transition hover:bg-primary/20"
+                  aria-label="Configurações"
+                >
+                  <Icon name="settings" className="text-[20px]" />
+                </Link>
+              )}
               <button
                 onClick={handleLogout}
                 className="flex items-center gap-1.5 rounded-lg h-10 px-3 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-white text-sm font-medium transition hover:bg-red-100 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400"
                 aria-label="Sair da conta"
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">logout</span>
+                <Icon name="logout" className="text-[18px]" />
                 <span className="hidden sm:block">Sair</span>
               </button>
             </>
@@ -83,13 +89,25 @@ export default function Layout() {
 
       {/* Page content */}
       <main className="flex-1">
-        <Outlet />
+        <Suspense
+          fallback={
+            <div role="status" aria-label="Carregando" className="flex justify-center py-24">
+              <Icon name="refresh" className="text-[32px] animate-spin text-slate-400" />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Footer */}
       <footer className="border-t border-slate-200 dark:border-slate-800 py-5 px-6">
         <p className="text-center text-xs text-slate-600 dark:text-slate-400">
           &copy; {new Date().getFullYear()} Sumarizador.ai — Powered by Clean Architecture Flask + React
+          {' · '}
+          <Link to="/privacidade" className="underline underline-offset-2 hover:text-primary">
+            Termos e privacidade
+          </Link>
         </p>
       </footer>
     </div>

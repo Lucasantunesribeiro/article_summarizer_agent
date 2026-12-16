@@ -1,5 +1,7 @@
 -r requirements.txt
 
+# Painel do Celery (make flower); em produção não roda.
+flower>=2.0.0
 locust>=2.32.0
 pytest>=9.0.0
 pytest-cov>=7.0.0

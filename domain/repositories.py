@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import Any
 
 from .entities import AuditLogEntry, OutboxEntry, SummarizationTask, User
@@ -20,14 +21,25 @@ class TaskRepository(ABC):
 
     @abstractmethod
     def list_recent(
-        self, page: int = 1, per_page: int = 20, statuses: tuple[str, ...] | None = None
-    ) -> tuple[list[SummarizationTask], int]: ...
+        self,
+        page: int = 1,
+        per_page: int = 20,
+        statuses: tuple[str, ...] | None = None,
+        owner_ids: tuple[str, ...] | None = None,
+    ) -> tuple[list[SummarizationTask], int]:
+        """Tarefas mais recentes. owner_ids=None lista de todos (uso de admin)."""
 
     @abstractmethod
-    def get_statistics(self) -> dict[str, int]: ...
+    def get_statistics(self, owner_ids: tuple[str, ...] | None = None) -> dict[str, int]: ...
 
     @abstractmethod
     def get_by_idempotency_key(self, key: str) -> SummarizationTask | None: ...
+
+    @abstractmethod
+    def list_unfinished(
+        self, created_before: datetime, limit: int = 200
+    ) -> list[SummarizationTask]:
+        """Tarefas ainda em fila ou processando criadas antes de *created_before*."""
 
 
 class UserRepository(ABC):

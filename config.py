@@ -158,15 +158,15 @@ class GeminiConfig:
 
     api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
 
-    # Fast, low-latency model (default)
+    # Modelo estável, rápido e com plano gratuito (sem data de desligamento
+    # anunciada em dez/2026). O antigo gemini-2.5-flash-preview-05-20 foi
+    # desligado em 18/11/2025, e gemini-2.5-flash já redireciona para este.
     model_id: str = field(
-        default_factory=lambda: os.getenv("GEMINI_MODEL_ID", "gemini-2.5-flash-preview-05-20")
+        default_factory=lambda: os.getenv("GEMINI_MODEL_ID", "gemini-3.5-flash-lite")
     )
 
-    # Higher-quality alternative — set GEMINI_MODEL_ID env var to override
-    # e.g. GEMINI_MODEL_ID=gemini-2.5-pro-preview-05-06
-
-    max_output_tokens: int = 1024
+    # Inclui tokens de raciocínio dos modelos que "pensam" antes de responder.
+    max_output_tokens: int = int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "2048"))
     temperature: float = 0.7
 
     # Truncate input to avoid large bills (characters, not tokens)
@@ -228,6 +228,13 @@ class ModelConfig:
 
 
 @dataclass
+class UploadConfig:
+    """Upload de PDF/DOCX/TXT em /api/sumarizar-arquivo."""
+
+    max_bytes: int = max(1, int(os.getenv("UPLOAD_MAX_MB", "10"))) * 1024 * 1024
+
+
+@dataclass
 class RateLimitConfig:
     """Simple per-IP rate-limit settings for the Flask API."""
 
@@ -276,6 +283,7 @@ class Config:
         self.model = ModelConfig()
         self.rate_limit = RateLimitConfig()
         self.auth = AuthConfig()
+        self.upload = UploadConfig()
 
     def update_from_args(self, args: object) -> None:
         """Apply CLI argument overrides (argparse namespace)."""
@@ -357,6 +365,34 @@ UNWANTED_SELECTORS: list[str] = [
     ".newsletter-popup",
     ".modal",
     ".popup",
+    # Blocos que não são texto corrido: fichas técnicas, caixas de navegação,
+    # marcas de referência e links de edição (padrão MediaWiki/Wikipédia,
+    # comuns também em outros wikis). Sem isso o resumo extrativo começava
+    # pela ficha técnica ("Paradigm Multi-paradigm ...") e trazia "[ 1 ]".
+    "table.infobox",
+    ".infobox",
+    ".navbox",
+    ".vertical-navbox",
+    ".navbar",
+    ".hatnote",
+    ".shortdescription",
+    "#siteSub",
+    "#contentSub",
+    ".mw-jump-link",
+    ".mw-editsection",
+    "#toc",
+    ".toc",
+    "sup.reference",
+    ".reflist",
+    ".references",
+    ".mw-references-wrap",
+    ".catlinks",
+    ".printfooter",
+    "figcaption",
+    ".thumbcaption",
+    # Marcas de manutenção ("[update]", "[citation needed]") que o próprio
+    # wiki esconde na impressão.
+    ".noprint",
 ]
 
 # Supported ISO 639-1 language codes

@@ -36,6 +36,7 @@ from requests.adapters import HTTPAdapter
 
 from config import CONTENT_SELECTORS, UNWANTED_SELECTORS, config
 from modules.circuit_breaker import CircuitOpenError, circuit_breaker
+from modules.document_extractor import extract_docx, extract_pdf, extract_txt
 from modules.retry import (
     TRANSIENT_HTTP_STATUSES,
     RetryBudgetExceeded,
@@ -46,6 +47,8 @@ from modules.retry import (
 )
 
 logger = logging.getLogger(__name__)
+
+SECTION_HEADINGS = ("h2", "h3", "h4", "h5", "h6")
 
 # ---------------------------------------------------------------------------
 # SSRF Protection
@@ -172,6 +175,10 @@ def fetch_retry_policy() -> RetryPolicy:
 # ---------------------------------------------------------------------------
 # WebScraper
 # ---------------------------------------------------------------------------
+
+
+def _title_from_url(url: str) -> str:
+    return url.rstrip("/").split("/")[-1] or url
 
 
 class WebScraper:
@@ -451,157 +458,16 @@ class WebScraper:
         )
         return content_data
 
+    # Arquivos baixados por URL passam pelos mesmos limites do upload
+    # (páginas, zip bomb, tamanho do texto): ver modules/document_extractor.py.
     def _extract_pdf_content(self, pdf_bytes: bytes, url: str) -> dict:
-        """Extract plain text from PDF binary content.
-
-        Strategy:
-        1. pypdf (fast, works for most text-layer PDFs)
-        2. pdfplumber fallback (better for multi-column/complex layouts)
-        3. If both fail on a non-empty PDF → raise informative ValueError
-        """
-        try:
-            import io
-
-            import pypdf  # noqa: PLC0415
-
-            reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-            num_pages = len(reader.pages)
-
-            # --- Step 1: pypdf ---
-            pages_text = []
-            for page in reader.pages:
-                text = page.extract_text() or ""
-                if text.strip():
-                    pages_text.append(text)
-            content = "\n\n".join(pages_text).strip()
-
-            # --- Step 2: pdfplumber fallback ---
-            if len(content) < 100 and num_pages > 0:
-                logger.info(
-                    "pypdf yielded thin content (%d chars) — trying pdfplumber", len(content)
-                )
-                content = self._try_pdfplumber(pdf_bytes)
-
-            # --- Step 3: Scanned PDF — raise user-friendly error ---
-            if not content and num_pages > 0:
-                raise ValueError(
-                    f"O PDF possui {num_pages} página(s) mas não contém texto extraível. "
-                    "Provavelmente é um documento digitalizado (imagem). "
-                    "Tente um PDF com texto selecionável ou copie o conteúdo para um arquivo .txt."
-                )
-
-            meta = reader.metadata or {}
-            title = (meta.get("/Title") or "").strip() or url.rstrip("/").split("/")[-1]
-            author = (meta.get("/Author") or "").strip() or "Unknown Author"
-
-            return {
-                "title": title,
-                "author": author,
-                "publish_date": "Unknown Date",
-                "description": "",
-                "content": content,
-                "word_count": len(content.split()) if content else 0,
-                "extraction_method": "pdf_pypdf" if pages_text else "pdf_pdfplumber",
-            }
-        except ValueError:
-            raise  # propagate user-friendly errors to the pipeline
-        except Exception as exc:
-            logger.warning("PDF extraction failed for %s: %s", url, exc)
-            return {
-                "title": url.rstrip("/").split("/")[-1],
-                "author": "Unknown Author",
-                "publish_date": "Unknown Date",
-                "description": "",
-                "content": "",
-                "word_count": 0,
-                "extraction_method": "pdf_failed",
-            }
-
-    def _try_pdfplumber(self, pdf_bytes: bytes) -> str:
-        """Secondary PDF text extractor using pdfplumber (better for complex layouts)."""
-        try:
-            import io
-
-            import pdfplumber  # noqa: PLC0415
-
-            with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-                pages_text = []
-                for page in pdf.pages:
-                    text = page.extract_text() or ""
-                    if text.strip():
-                        pages_text.append(text)
-                return "\n\n".join(pages_text).strip()
-        except Exception as exc:
-            logger.debug("pdfplumber extraction failed: %s", exc)
-            return ""
+        return extract_pdf(pdf_bytes, _title_from_url(url))
 
     def _extract_docx_content(self, docx_bytes: bytes, url: str) -> dict:
-        """Extract plain text from a .docx file using python-docx."""
-        try:
-            import io
-
-            import docx  # noqa: PLC0415
-
-            doc = docx.Document(io.BytesIO(docx_bytes))
-            paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
-            content = "\n\n".join(paragraphs).strip()
-
-            props = doc.core_properties
-            title = (props.title or "").strip() or url.rstrip("/").split("/")[-1]
-            author = (props.author or "").strip() or "Unknown Author"
-
-            return {
-                "title": title,
-                "author": author,
-                "publish_date": "Unknown Date",
-                "description": "",
-                "content": content,
-                "word_count": len(content.split()) if content else 0,
-                "extraction_method": "docx_python_docx",
-            }
-        except Exception as exc:
-            logger.warning("DOCX extraction failed for %s: %s", url, exc)
-            return {
-                "title": url.rstrip("/").split("/")[-1],
-                "author": "Unknown Author",
-                "publish_date": "Unknown Date",
-                "description": "",
-                "content": "",
-                "word_count": 0,
-                "extraction_method": "docx_failed",
-            }
+        return extract_docx(docx_bytes, _title_from_url(url))
 
     def _extract_txt_content(self, txt_bytes: bytes, url: str) -> dict:
-        """Decode plain-text response bytes."""
-        try:
-            detected = chardet.detect(txt_bytes[:4096])
-            encoding = (
-                detected.get("encoding")
-                if detected and detected.get("confidence", 0) > 0.6
-                else "utf-8"
-            )
-            content = txt_bytes.decode(encoding or "utf-8", errors="replace").strip()
-
-            return {
-                "title": url.rstrip("/").split("/")[-1],
-                "author": "Unknown Author",
-                "publish_date": "Unknown Date",
-                "description": "",
-                "content": content,
-                "word_count": len(content.split()) if content else 0,
-                "extraction_method": "txt_raw",
-            }
-        except Exception as exc:
-            logger.warning("TXT extraction failed for %s: %s", url, exc)
-            return {
-                "title": url.rstrip("/").split("/")[-1],
-                "author": "Unknown Author",
-                "publish_date": "Unknown Date",
-                "description": "",
-                "content": "",
-                "word_count": 0,
-                "extraction_method": "txt_failed",
-            }
+        return extract_txt(txt_bytes, _title_from_url(url))
 
     def _detect_encoding(self, response: requests.Response) -> str:
         enc = response.encoding
@@ -614,6 +480,10 @@ class WebScraper:
 
     def _extract_content(self, soup: BeautifulSoup, url: str) -> dict:
         """Try multiple extraction strategies from most to least specific."""
+        # O título é lido antes da limpeza: em muitos sites (Wikipédia inclusive)
+        # o <h1> fica dentro do <header>, que a limpeza remove, e o título caía
+        # no <title> da aba ("Fotossíntese – Wikipédia, a enciclopédia livre").
+        title = self._extract_title(soup)
         self._remove_unwanted_elements(soup)
         html = str(soup)
 
@@ -637,7 +507,7 @@ class WebScraper:
             method = "full_text_fallback"
 
         return {
-            "title": self._extract_title(soup),
+            "title": title,
             "author": self._extract_author(soup),
             "publish_date": self._extract_publish_date(soup),
             "description": self._extract_description(soup),
@@ -667,6 +537,12 @@ class WebScraper:
     def _extract_semantic_content(self, soup: BeautifulSoup) -> str:
         for selector in CONTENT_SELECTORS:
             elements = soup.select(selector)
+            # Títulos de seção não têm ponto final e grudavam na frase seguinte
+            # ("... profunda A aprendizagem de máquina reúne ..."), virando parte
+            # de uma frase do resumo.
+            for element in elements:
+                for heading in element.find_all(SECTION_HEADINGS):
+                    heading.decompose()
             parts = [
                 el.get_text(separator=" ", strip=True)
                 for el in elements

@@ -15,15 +15,17 @@ services:
     plan: free
     buildCommand: "./render-build.sh"
     startCommand: "bash ./render-start.sh"
-    healthCheckPath: /health
+    # Liveness sem banco: não acorda o Postgres a cada checagem.
+    healthCheckPath: /health/live
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.0"
       - key: SKIP_DB_MIGRATIONS_ON_STARTUP
         value: "true"
-      # Demo usa o resumo extrativo (local, sem custo). Para liberar o modo
-      # generativo, defina GEMINI_API_KEY com uma chave do plano gratuito do
-      # Google AI Studio (sem faturamento ativado).
+      # Método padrão quando o pedido não escolhe; o modo generativo continua
+      # disponível por pedido. Cadeia gratuita: Groq -> Gemini -> OpenRouter
+      # -> extrativo. As chaves vêm de planos gratuitos sem cartão e são
+      # definidas só no painel do Render (sync: false), nunca no repositório.
       - key: SUMMARIZATION_METHOD
         value: extractive
       - key: SECRET_KEY
@@ -32,11 +34,26 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL_ID
+        value: gemini-3.5-flash-lite
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      # Opcional (Upstash grátis). Sem ele o rate limit fica na memória do
+      # único processo (render-start.sh usa --workers 1), o que é exato.
+      - key: REDIS_URL
+        sync: false
       # Limites para a demo pública não gerar custo/abuso.
       # O proxy do Render anexa o IP de quem conectou ao X-Forwarded-For; o
       # rate limit usa esse valor (o mais à direita), não o que o cliente envia.
       - key: TRUSTED_PROXY_HOPS
         value: "1"
+      # 512 MB: no máximo 2 resumos simultâneos, 6 na fila; acima disso, 503.
+      - key: TASK_WORKERS
+        value: "2"
+      - key: TASK_QUEUE_MAX
+        value: "6"
       - key: RATE_LIMIT_MAX
         value: "5"
       - key: RATE_LIMIT_WINDOW

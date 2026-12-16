@@ -10,7 +10,7 @@ export default {
         'background-dark': '#131022',
       },
       fontFamily: {
-        display: ['Inter', 'sans-serif'],
+        display: ['"Inter Variable"', 'Inter', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
         DEFAULT: '0.5rem',

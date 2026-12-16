@@ -56,8 +56,23 @@ class TestCeleryTaskEagerMode:
 class TestAsyncTaskDispatcherFallback:
     """AsyncTaskDispatcher must fall back to daemon thread when Celery is unavailable."""
 
-    def test_falls_back_to_thread_when_celery_unavailable(self):
+    def test_skips_celery_probe_without_broker_config(self, monkeypatch):
+        """Without broker env vars, the dispatcher must not probe Celery at all."""
+        monkeypatch.delenv("CELERY_BROKER_URL", raising=False)
+        monkeypatch.delenv("RABBITMQ_URL", raising=False)
+        mock_handler = MagicMock()
+
+        with patch("celery_app.celery.control.inspect") as mock_inspect:
+            from infrastructure.container import AsyncTaskDispatcher
+
+            dispatcher = AsyncTaskDispatcher(mock_handler)
+
+        assert dispatcher._celery_available is False
+        mock_inspect.assert_not_called()
+
+    def test_falls_back_to_thread_when_celery_unavailable(self, monkeypatch):
         """When Celery ping fails, dispatch runs in a daemon thread."""
+        monkeypatch.setenv("CELERY_BROKER_URL", "redis://broker.example:6379/0")
         done_event = threading.Event()
         call_args = {}
 
@@ -84,8 +99,9 @@ class TestAsyncTaskDispatcherFallback:
         assert call_args["task_id"] == "task-thread-1"
         assert call_args["url"] == "https://example.com"
 
-    def test_prefers_celery_when_available(self):
+    def test_prefers_celery_when_available(self, monkeypatch):
         """When Celery is reachable, dispatch sends task via Celery, not a thread."""
+        monkeypatch.setenv("CELERY_BROKER_URL", "redis://broker.example:6379/0")
         mock_handler = MagicMock()
 
         with patch("celery_app.celery.control.inspect") as mock_inspect:

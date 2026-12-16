@@ -21,6 +21,10 @@ services:
     environment:
       <<: *app-env
       FLASK_DEBUG: "true"
+      # Sem SECRET_KEY no .env, cada processo do gunicorn sorteia a sua (modo
+      # dev) e a sessão aberta num cai como inválida no outro. Um processo só
+      # evita isso; com SECRET_KEY definida, pode subir este número.
+      WEB_CONCURRENCY: "1"
       PORT: "8080"
       OTEL_ENABLED: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
