@@ -232,7 +232,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
             </h1>
             <p className="text-slate-500 dark:text-slate-400 text-lg leading-relaxed mb-8">
               Cole a URL de um artigo ou envie um PDF, DOCX ou TXT e receba um resumo com os pontos
-              principais destacados. Suporte a TF-IDF extrativo e Gemini generativo.
+              principais destacados. Resumo extrativo (TF-IDF) ou generativo, com IA gratuita.
             </p>
 
             {/* URL form card */}
@@ -331,7 +331,7 @@ function LandingView({ onTaskSubmitted }: LandingProps) {
                       className="w-full bg-background-light dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
                     >
                       <option value="extractive">Extrativo (TF-IDF)</option>
-                      <option value="generative">Generativo (Gemini)</option>
+                      <option value="generative">Generativo (IA)</option>
                     </select>
                   </div>
                   <div>
@@ -712,7 +712,7 @@ function friendlyError(raw: string): { title: string; detail: string; hint: stri
     return {
       title: 'Conteúdo insuficiente',
       detail: 'O artigo não possui texto suficiente para gerar um resumo com o método extrativo.',
-      hint: 'Tente novamente com o método Generativo (Gemini) ou verifique se o artigo não exige login para leitura.',
+      hint: 'Tente novamente com o método Generativo (IA) ou verifique se o artigo não exige login para leitura.',
     }
   }
   if (lower.includes('ssrf') || lower.includes('blocked') || lower.includes('private')) {

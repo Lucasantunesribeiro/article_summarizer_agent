@@ -12,7 +12,39 @@
     <meta name="theme-color" content="#131022" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!--shell-->
+      <!--
+        Primeira tela em HTML puro: pinta assim que o CSS chega, sem esperar o
+        JavaScript. O React troca tudo isto ao montar (createRoot limpa o #root).
+        Espelha o cabeçalho do Layout.tsx e o topo do hero da HomePage.tsx; se
+        mudar lá, mude aqui. O Flask só entrega este trecho na rota "/" (web.py).
+      -->
+      <div class="min-h-screen flex flex-col bg-background-light dark:bg-background-dark">
+        <header class="flex items-center justify-between gap-2 whitespace-nowrap border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 bg-background-light/95 dark:bg-background-dark/95 sticky top-0 z-50">
+          <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div class="size-8 bg-primary rounded-lg shrink-0"></div>
+            <p class="text-slate-900 dark:text-white text-base sm:text-lg font-bold leading-tight tracking-[-0.015em] truncate">Sumarizador.ai</p>
+          </div>
+          <div class="h-10"></div>
+        </header>
+        <main class="flex-1">
+          <section class="max-w-[1200px] mx-auto px-6 py-12 md:py-24">
+            <div class="grid lg:grid-cols-2 gap-12 items-center">
+              <div>
+                <p class="text-primary uppercase tracking-widest text-xs font-bold mb-4">Extração por IA</p>
+                <h1 class="text-5xl md:text-6xl font-black text-slate-900 dark:text-white leading-[1.05] tracking-tight mb-6">
+                  Resuma qualquer artigo em <span class="text-primary">segundos</span>
+                </h1>
+                <p class="text-slate-500 dark:text-slate-400 text-lg leading-relaxed mb-8">
+                  Cole a URL de um artigo ou envie um PDF, DOCX ou TXT e receba um resumo com os pontos
+                  principais destacados. Resumo extrativo (TF-IDF) ou generativo, com IA gratuita.
+                </p>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    <!--/shell--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

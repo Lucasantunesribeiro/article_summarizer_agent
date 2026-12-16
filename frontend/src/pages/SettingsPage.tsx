@@ -116,7 +116,7 @@ function MethodToggle({
               : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-primary/40'
           } disabled:opacity-50 disabled:cursor-not-allowed`}
         >
-          {val === 'extractive' ? 'Extrativo (TF-IDF)' : 'Generativo (Gemini)'}
+          {val === 'extractive' ? 'Extrativo (TF-IDF)' : 'Generativo (IA)'}
         </button>
       ))}
     </div>
