@@ -193,3 +193,21 @@ class TestOutputValidation:
             validate_summary_output(
                 self._ok("Resumo <script>alert(1)</script>"), prompt=_prompt(), max_chars=500
             )
+
+
+class TestIdiomaDoResumo:
+    def test_artigo_em_portugues_pede_resumo_em_portugues(self):
+        prompt = build_summary_prompt(
+            "Texto do artigo.", length_instruction="", max_chars=100, language="pt"
+        )
+        assert "Write the summary in Portuguese" in prompt.user_content
+        # Fica depois do artigo, perto de onde o modelo começa a escrever.
+        assert prompt.user_content.index("Portuguese") > prompt.user_content.index(prompt.tag)
+
+    @pytest.mark.parametrize("language", ["en", None, "", "xx"])
+    def test_ingles_ou_desconhecido_fica_so_com_a_regra_generica(self, language):
+        prompt = build_summary_prompt(
+            "Article text.", length_instruction="", max_chars=100, language=language
+        )
+        assert "Write the summary in" not in prompt.user_content
+        assert "same language as the article" in prompt.system_instruction

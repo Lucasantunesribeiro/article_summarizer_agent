@@ -182,7 +182,9 @@ def create_app() -> Flask:
 
     @app.errorhandler(404)
     def handle_404(error):
-        if request.path.startswith("/api/") or request.path.startswith("/auth/"):
+        # /assets/ também: um JS de um deploy antigo que não existe mais
+        # precisa dar 404 de verdade, não o index.html com status 200.
+        if request.path.startswith(("/api/", "/auth/", "/assets/")):
             return jsonify({"success": False, "error": "Not found."}), 404
         # For all other paths, serve the React SPA (React Router handles 404 display)
         from pathlib import Path

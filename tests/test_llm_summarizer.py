@@ -268,3 +268,11 @@ class TestGeminiAdapter:
         client = object.__new__(GeminiLLMClient)
         with pytest.raises(AssertionError, match="provedor de LLM real"):
             client.generate(LLMRequest("s", "u", 10, 0.0, 5))
+
+
+class TestIdiomaRepassadoAoPrompt:
+    def test_idioma_detectado_chega_ao_provedor(self):
+        fake = FakeLLMClient()
+        make_summarizer(fake).summarize({**PROCESSED, "language": "pt"}, length="short")
+
+        assert "Write the summary in Portuguese" in fake.calls[0].user_content

@@ -121,6 +121,7 @@ class LLMSummarizer:
             length_instruction=length_instruction,
             max_chars=max_chars,
             nonce=self._nonce,
+            language=processed_data.get("language"),
         )
         if not prompt.article_text:
             raise ValueError("No text available for summarisation.")

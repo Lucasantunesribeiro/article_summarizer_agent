@@ -34,6 +34,9 @@ def _sem_shell(html: str) -> str:
     return html[:inicio] + html[fim + len(_SHELL_FIM) :]
 
 
+_CACHE_IMUTAVEL = "public, max-age=31536000, immutable"
+
+
 def _serve_spa(com_shell: bool = False):
     index = Path(current_app.static_folder) / "dist" / "index.html"
     if index.exists():
@@ -63,7 +66,13 @@ def dist_assets(filename: str):
     returns the correct MIME type instead of serving index.html.
     """
     dist_assets_dir = Path(current_app.static_folder) / "dist" / "assets"
-    return send_from_directory(str(dist_assets_dir), filename)
+    resposta = send_from_directory(str(dist_assets_dir), filename)
+    # O Vite põe o hash do conteúdo no nome (index-DDDkT25v.js): arquivo
+    # mudou, nome mudou. Por isso o navegador e o Cloudflare podem guardar
+    # por um ano sem perguntar de novo. O index.html segue sem cache, e é
+    # ele que aponta para os nomes novos depois de cada deploy.
+    resposta.headers["Cache-Control"] = _CACHE_IMUTAVEL
+    return resposta
 
 
 @web_bp.get("/logout")
