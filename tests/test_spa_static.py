@@ -60,3 +60,31 @@ def test_outras_rotas_recebem_o_index_sem_a_primeira_tela(client, dist, caminho)
     assert resposta.headers["Cache-Control"] == "no-cache"
     assert b'<div id="root"></div>' in resposta.data
     assert b"Resuma" not in resposta.data
+
+
+@pytest.fixture
+def assets(dist):
+    pasta = dist / "assets"
+    pasta.mkdir()
+    (pasta / "index-abc123.js").write_text("console.log(1)", encoding="utf-8")
+    return pasta
+
+
+def test_asset_com_hash_tem_cache_imutavel(client, assets):
+    resposta = client.get("/assets/index-abc123.js")
+    assert resposta.status_code == 200
+    assert "javascript" in resposta.mimetype
+    assert resposta.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+
+
+def test_asset_inexistente_da_404_sem_cache(client, assets):
+    resposta = client.get("/assets/index-antigo.js")
+    assert resposta.status_code == 404
+    assert b"<title>spa</title>" not in resposta.data
+    assert "immutable" not in resposta.headers.get("Cache-Control", "")
+
+
+@pytest.mark.parametrize("caminho", ["/", "/login"])
+def test_index_continua_sem_cache(client, assets, caminho):
+    resposta = client.get(caminho)
+    assert resposta.headers["Cache-Control"] == "no-cache"
