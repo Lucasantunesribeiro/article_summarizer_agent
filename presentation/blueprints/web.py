@@ -4,16 +4,45 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Blueprint, abort, current_app, redirect, send_file, send_from_directory, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    make_response,
+    redirect,
+    send_file,
+    send_from_directory,
+    url_for,
+)
 from flask_jwt_extended import unset_jwt_cookies
 
 web_bp = Blueprint("web", __name__)
 
+# O index.html do build traz uma cópia estática da primeira tela da página
+# inicial entre estes marcadores, para pintar antes do JavaScript. Nas outras
+# rotas (login, histórico) ela apareceria por um instante no lugar errado, então
+# sai antes de o arquivo ser enviado.
+_SHELL_INICIO = "<!--shell-->"
+_SHELL_FIM = "<!--/shell-->"
 
-def _serve_spa():
+
+def _sem_shell(html: str) -> str:
+    inicio = html.find(_SHELL_INICIO)
+    fim = html.find(_SHELL_FIM)
+    if inicio == -1 or fim < inicio:
+        return html
+    return html[:inicio] + html[fim + len(_SHELL_FIM) :]
+
+
+def _serve_spa(com_shell: bool = False):
     index = Path(current_app.static_folder) / "dist" / "index.html"
     if index.exists():
-        return send_file(str(index))
+        if com_shell:
+            return send_file(str(index))
+        resposta = make_response(_sem_shell(index.read_text(encoding="utf-8")))
+        resposta.mimetype = "text/html"
+        resposta.headers["Cache-Control"] = "no-cache"
+        return resposta
     # SPA not built — return a minimal placeholder so the API still works
     return (
         "<html><body><p>Frontend not built. Run <code>cd frontend && npm run build</code>.</p></body></html>",
@@ -23,7 +52,7 @@ def _serve_spa():
 
 @web_bp.get("/")
 def index():
-    return _serve_spa()
+    return _serve_spa(com_shell=True)
 
 
 @web_bp.get("/assets/<path:filename>")

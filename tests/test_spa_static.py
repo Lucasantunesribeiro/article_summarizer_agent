@@ -9,7 +9,10 @@ import pytest
 def dist(app_instance, tmp_path):
     pasta = tmp_path / "dist"
     (pasta / "sub").mkdir(parents=True)
-    (pasta / "index.html").write_text("<!doctype html><title>spa</title>", encoding="utf-8")
+    (pasta / "index.html").write_text(
+        '<!doctype html><title>spa</title><div id="root"><!--shell--><h1>Resuma</h1><!--/shell--></div>',
+        encoding="utf-8",
+    )
     (pasta / "robots.txt").write_text("User-agent: *\nAllow: /\n", encoding="utf-8")
     (pasta / "favicon.svg").write_text(
         "<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8"
@@ -42,3 +45,18 @@ def test_nao_serve_subpasta_nem_fora_do_build(client, dist, caminho):
     resposta = client.get(caminho)
     assert b"fora do build" not in resposta.data
     assert "não".encode() not in resposta.data
+
+
+def test_pagina_inicial_leva_a_primeira_tela_estatica(client, dist):
+    resposta = client.get("/")
+    assert b"<h1>Resuma</h1>" in resposta.data
+
+
+@pytest.mark.parametrize("caminho", ["/login", "/historico", "/privacidade"])
+def test_outras_rotas_recebem_o_index_sem_a_primeira_tela(client, dist, caminho):
+    resposta = client.get(caminho)
+    assert resposta.status_code == 200
+    assert resposta.mimetype == "text/html"
+    assert resposta.headers["Cache-Control"] == "no-cache"
+    assert b'<div id="root"></div>' in resposta.data
+    assert b"Resuma" not in resposta.data
