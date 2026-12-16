@@ -2,8 +2,9 @@
 
 Ordem padrão (todos gratuitos, sem cartão):
 
-1. **Gemini** — ``GEMINI_API_KEY``; modelo ``GEMINI_MODEL_ID``.
-2. **Groq** — ``GROQ_API_KEY``; modelo ``GROQ_MODEL_ID``.
+1. **Groq** — ``GROQ_API_KEY``; modelo ``GROQ_MODEL_ID``. É o principal: responde
+   em menos de 1 s, contra vários segundos do Gemini.
+2. **Gemini** — ``GEMINI_API_KEY``; modelo ``GEMINI_MODEL_ID``.
 3. **OpenRouter** — ``OPENROUTER_API_KEY``; modelo ``OPENROUTER_MODEL_ID`` (``:free``).
 
 Provedor sem chave é simplesmente pulado. ``LLM_PROVIDERS`` (lista separada
@@ -24,7 +25,7 @@ from .base import LLMClient
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PROVIDER_ORDER = ("gemini", "groq", "openrouter")
+DEFAULT_PROVIDER_ORDER = ("groq", "gemini", "openrouter")
 
 # Plano gratuito do Groq (dez/2026): 10 RPM, 100 RPD e 8 mil tokens/min para
 # openai/gpt-oss-20b. O teto de entrada mantém prompt + saída abaixo disso.

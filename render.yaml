@@ -23,7 +23,7 @@ services:
       - key: SKIP_DB_MIGRATIONS_ON_STARTUP
         value: "true"
       # Método padrão quando o pedido não escolhe; o modo generativo continua
-      # disponível por pedido. Cadeia gratuita: Gemini -> Groq -> OpenRouter
+      # disponível por pedido. Cadeia gratuita: Groq -> Gemini -> OpenRouter
       # -> extrativo. As chaves vêm de planos gratuitos sem cartão e são
       # definidas só no painel do Render (sync: false), nunca no repositório.
       - key: SUMMARIZATION_METHOD

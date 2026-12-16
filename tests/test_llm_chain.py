@@ -1,7 +1,7 @@
 """Cadeia de provedores de LLM gratuitos — sempre com fakes, nunca rede real.
 
 Cobre:
-- ordem Gemini -> Groq -> OpenRouter -> extrativo e o motivo registrado;
+- ordem Groq -> Gemini -> OpenRouter -> extrativo e o motivo registrado;
 - montagem da cadeia a partir das variáveis de ambiente;
 - adaptador compatível com OpenAI (Groq/OpenRouter) com sessão HTTP falsa;
 - metadados de modelo/provedor nas estatísticas do pipeline.
@@ -221,10 +221,15 @@ class TestBuildChain:
         ]
         assert chain[0].max_input_chars == 12_000
 
-    def test_gemini_comes_first_when_configured(self):
+    def test_groq_comes_first_then_gemini(self):
         chain = build_llm_chain({"GEMINI_API_KEY": SECRET, "GROQ_API_KEY": SECRET})
-        assert [c.provider for c in chain] == ["gemini", "groq"]
-        assert chain[0].model_name == config.gemini.model_id
+        assert [c.provider for c in chain] == ["groq", "gemini"]
+        assert chain[1].model_name == config.gemini.model_id
+
+    def test_full_default_order(self):
+        env = {"GEMINI_API_KEY": SECRET, "GROQ_API_KEY": SECRET, "OPENROUTER_API_KEY": SECRET}
+        assert [c.provider for c in build_llm_chain(env)] == ["groq", "gemini", "openrouter"]
+        assert configured_providers(env) == ["groq", "gemini", "openrouter"]
 
     def test_order_override_and_unknown_names(self):
         env = {

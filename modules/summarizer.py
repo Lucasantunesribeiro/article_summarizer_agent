@@ -6,7 +6,7 @@ Dois caminhos:
   - ExtractiveSummarizer: TF-IDF + posição + similaridade de cosseno.
     Roda localmente, sem chave de API.
   - Generativo: cadeia de provedores gratuitos atrás da porta ``LLMClient``
-    (Gemini → Groq → OpenRouter, ver ``modules.llm.providers``). Cada
+    (Groq → Gemini → OpenRouter, ver ``modules.llm.providers``). Cada
     provedor é tentado em ordem; se todos falharem (ou nenhum estiver
     configurado) o resumo extrativo é usado e o motivo fica registrado em
     ``fallback_reason`` para a interface mostrar.
